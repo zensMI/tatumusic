@@ -1,0 +1,27 @@
+app-id: app.tatumusic.TatuMusic
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: tatumusic
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=home
+  - --talk-name=org.freedesktop.Notifications
+modules:
+  - name: tatumusic
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 usr/bin/tatumusic /app/bin/tatumusic
+      - install -Dm755 usr/bin/tatu /app/bin/tatu
+      - install -Dm755 usr/bin/yt-dlp /app/bin/yt-dlp
+      - install -Dm755 usr/bin/ffmpeg /app/bin/ffmpeg
+      - install -Dm755 usr/bin/qjs /app/bin/qjs
+      - install -Dm644 usr/share/applications/app.tatumusic.TatuMusic.desktop /app/share/applications/app.tatumusic.TatuMusic.desktop
+      - install -Dm644 usr/share/icons/hicolor/512x512/apps/app.tatumusic.TatuMusic.png /app/share/icons/hicolor/512x512/apps/app.tatumusic.TatuMusic.png
+    sources:
+      - type: dir
+        path: staging

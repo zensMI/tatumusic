@@ -1,0 +1,46 @@
+name: Pro CI
+
+# Pro builds require the private `pacote Pro privado` repository and signing secrets.
+# This workflow is intentionally manual (workflow_dispatch) and runs only in the
+# private repository after it vendors or depends on the public core.
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: 'Build edition'
+        required: true
+        default: 'pro'
+        type: choice
+        options: [core, pro]
+
+jobs:
+  pro-build:
+    runs-on: ubuntu-latest
+    if: github.repository != 'tatumusic/tatumusic'
+    env:
+      TATUMUSIC_EDITION: ${{ inputs.edition }}
+      TATUMUSIC_LICENSE_SERVER: ${{ secrets.TATUMUSIC_LICENSE_SERVER }}
+      TATUMUSIC_UPDATE_URL: ${{ secrets.TATUMUSIC_UPDATE_URL }}
+      VITE_PRO: ${{ inputs.edition == 'pro' && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install --frozen-lockfile
+      - run: npx tsc --noEmit
+      - run: pnpm build
+        env:
+          VITE_PRO: ${{ env.VITE_PRO }}
+      - working-directory: src-tauri
+        run: |
+          if [ "${{ inputs.edition }}" = "pro" ]; then
+            cargo build --release --features pro
+          else
+            cargo build --release
+          fi
