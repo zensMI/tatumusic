@@ -1,9 +1,9 @@
+use rusqlite::params;
+use std::process::Stdio;
 use tatumusic_lib::commands;
 use tatumusic_lib::db;
 use tatumusic_lib::library;
 use tatumusic_lib::resolve_bin;
-use rusqlite::params;
-use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 
@@ -24,7 +24,9 @@ async fn main() {
     let download_dir = {
         let v = db::get_setting(&conn, "download_dir").unwrap_or_default();
         if v.is_empty() {
-            library::default_download_dir().to_string_lossy().to_string()
+            library::default_download_dir()
+                .to_string_lossy()
+                .to_string()
         } else {
             v
         }
@@ -42,17 +44,44 @@ async fn main() {
     let ytdlp = resolve_bin("yt-dlp");
     let ffmpeg = resolve_bin("ffmpeg");
     let qjs = resolve_bin("qjs");
-    let mut args = commands::build_args(&preset, &url, &download_dir, &cookies, false, None, None, false, &ffmpeg, &qjs);
+    let mut args = commands::build_args(
+        &preset,
+        &url,
+        &download_dir,
+        &cookies,
+        false,
+        None,
+        None,
+        false,
+        &ffmpeg,
+        &qjs,
+    );
 
     // Capture final file path and metadata for the library database.
     let path_file = std::env::temp_dir().join(format!("tatumusic_cli_{}.path", id));
     let meta_file = std::env::temp_dir().join(format!("tatumusic_cli_{}.meta", id));
     let _ = std::fs::remove_file(&path_file);
     let _ = std::fs::remove_file(&meta_file);
-    args.extend(["--print-to-file".into(), "after_move:filepath".into(), path_file.to_string_lossy().to_string()]);
-    args.extend(["--print-to-file".into(), "after_move:%(title)s".into(), meta_file.to_string_lossy().to_string()]);
-    args.extend(["--print-to-file".into(), "after_move:%(artist,uploader|)s".into(), meta_file.to_string_lossy().to_string()]);
-    args.extend(["--print-to-file".into(), "after_move:%(album,playlist_title|Singles)s".into(), meta_file.to_string_lossy().to_string()]);
+    args.extend([
+        "--print-to-file".into(),
+        "after_move:filepath".into(),
+        path_file.to_string_lossy().to_string(),
+    ]);
+    args.extend([
+        "--print-to-file".into(),
+        "after_move:%(title)s".into(),
+        meta_file.to_string_lossy().to_string(),
+    ]);
+    args.extend([
+        "--print-to-file".into(),
+        "after_move:%(artist,uploader|)s".into(),
+        meta_file.to_string_lossy().to_string(),
+    ]);
+    args.extend([
+        "--print-to-file".into(),
+        "after_move:%(album,playlist_title|Singles)s".into(),
+        meta_file.to_string_lossy().to_string(),
+    ]);
 
     let mut child = Command::new(&ytdlp)
         .args(&args)
@@ -83,7 +112,12 @@ async fn main() {
         if let Some(rest) = line.strip_prefix("TATU:") {
             let parts: Vec<&str> = rest.split('|').collect();
             if parts.len() == 3 {
-                print!("\r{} {} ETA {}", parts[0].trim(), parts[1].trim(), parts[2].trim());
+                print!(
+                    "\r{} {} ETA {}",
+                    parts[0].trim(),
+                    parts[1].trim(),
+                    parts[2].trim()
+                );
                 use std::io::Write;
                 std::io::stdout().flush().ok();
             }
@@ -93,14 +127,29 @@ async fn main() {
     let stderr_buf = stderr_task.await.unwrap_or_default();
 
     if status.success() {
-        let output_path = std::fs::read_to_string(&path_file).ok()
-            .and_then(|s| s.lines().filter(|l| !l.trim().is_empty()).last().map(|l| l.trim().to_string()))
+        let output_path = std::fs::read_to_string(&path_file)
+            .ok()
+            .and_then(|s| {
+                s.lines()
+                    .filter(|l| !l.trim().is_empty())
+                    .last()
+                    .map(|l| l.trim().to_string())
+            })
             .filter(|p| std::path::Path::new(p).exists());
         let meta = std::fs::read_to_string(&meta_file).unwrap_or_default();
         let meta_lines: Vec<&str> = meta.lines().collect();
-        let title = meta_lines.first().map(|s| s.to_string()).filter(|s| !s.is_empty());
-        let artist = meta_lines.get(1).map(|s| s.to_string()).filter(|s| !s.is_empty());
-        let album = meta_lines.get(2).map(|s| s.to_string()).filter(|s| !s.is_empty());
+        let title = meta_lines
+            .first()
+            .map(|s| s.to_string())
+            .filter(|s| !s.is_empty());
+        let artist = meta_lines
+            .get(1)
+            .map(|s| s.to_string())
+            .filter(|s| !s.is_empty());
+        let album = meta_lines
+            .get(2)
+            .map(|s| s.to_string())
+            .filter(|s| !s.is_empty());
         conn.execute(
             "UPDATE downloads SET status='done', output_path=?1, title=?2, artist=?3, album=?4, finished_at=?5 WHERE id=?6",
             params![output_path, title, artist, album, chrono_now(), id],
@@ -122,12 +171,16 @@ async fn main() {
         conn.execute(
             "UPDATE downloads SET status='error', error=?1 WHERE id=?2",
             params![stderr_buf.trim(), id],
-        ).ok();
+        )
+        .ok();
         std::process::exit(1);
     }
 }
 
 fn chrono_now() -> i64 {
     use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64
 }

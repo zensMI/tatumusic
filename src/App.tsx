@@ -4,8 +4,14 @@ import {
   Clock,
   Download,
   FolderArchive,
+  Minus,
+  Moon,
   Settings,
+  Square,
+  Sun,
+  X,
 } from 'lucide-react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
   AppSettings,
   FormatId,
@@ -21,17 +27,22 @@ import type {
   TrimConfig,
 } from './types/tatu';
 import {
-  buildOutputPath,
+  buildYtDlpCommand,
   formatSeconds,
   getFormatOption,
   parseMediaUrl,
 } from './utils/tatuLogic';
 import { DEFAULT_SETTINGS } from './constants';
+import { isPro } from './pro';
 import { api } from './lib/ipc';
+import { listen } from '@tauri-apps/api/event';
+import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
+import type { Progress as DownloadProgress } from './lib/ipc';
 import { tatuAudioEngine } from './utils/audioPreview';
 import { TatuMascot } from './components/TatuMascot';
 import { DownloadView } from './components/DownloadView';
 import { LibraryView } from './components/LibraryView';
+import { StemModelsModal } from './components/StemModelsModal';
 import { HistoryView } from './components/HistoryView';
 import { SettingsView } from './components/SettingsView';
 
@@ -42,8 +53,8 @@ import { DropOverlay } from './components/DropOverlay';
 
 const STORAGE_KEYS = {
   settings: 'tatumusic_settings_v1',
-  library: 'tatumusic_library_v1',
-  history: 'tatumusic_history_v1',
+  library: 'tatumusic_library_v2',
+  history: 'tatumusic_history_v2',
 };
 
 function loadStored<T>(key: string, fallback: T): T {
@@ -53,6 +64,14 @@ function loadStored<T>(key: string, fallback: T): T {
     return JSON.parse(raw) as T;
   } catch {
     return fallback;
+  }
+}
+
+function saveStored<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage quota errors
   }
 }
 
@@ -68,20 +87,99 @@ const NAV_ITEMS: Array<{
   { id: 'settings', label: 'Config', title: 'Configurações do aplicativo', icon: Settings },
 ];
 
+function presetToFormatId(preset: string): FormatId {
+  switch (preset) {
+    case 'mp3':
+      return 'mp3-320';
+    case 'flac':
+      return 'flac';
+    case 'opus':
+      return 'opus';
+    case 'm4a':
+      return 'm4a';
+    case 'video1080':
+      return 'video-1080p';
+    case 'videobest':
+      return 'video-best';
+    default:
+      return 'mp3-320';
+  }
+}
+
+function formatIdToPreset(formatId: FormatId): string {
+  switch (formatId) {
+    case 'mp3-320':
+      return 'mp3';
+    case 'video-1080p':
+      return 'video1080';
+    case 'video-best':
+      return 'videobest';
+    default:
+      return formatId;
+  }
+}
+
 export default function App() {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const stored = localStorage.getItem('tatumusic_theme');
+      if (stored === 'dark' || stored === 'light') return stored;
+    } catch {
+      // ignore storage errors
+    }
+    return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches
+      ? 'dark'
+      : 'light';
+  });
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem('tatumusic_theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
   const [activeTab, setActiveTab] = useState<NavTab>('download');
   const [settings, setSettings] = useState<AppSettings>(() =>
     loadStored(STORAGE_KEYS.settings, DEFAULT_SETTINGS)
   );
   const [licenseStatus, setLicenseStatus] = useState<{ valid: boolean; edition: string; message: string } | null>(null);
   const [appUpdate, setAppUpdate] = useState<{ version: string; url: string; notes: string; signature: string } | null>(null);
-  const [library, setLibrary] = useState<LibraryItem[]>(() =>
-    loadStored(STORAGE_KEYS.library, [])
-  );
-  const [history, setHistory] = useState<HistoryEntry[]>(() =>
-    loadStored(STORAGE_KEYS.history, [])
-  );
+  const [library, setLibrary] = useState<LibraryItem[]>(() => {
+    const stored = loadStored<LibraryItem[]>(STORAGE_KEYS.library, []);
+    // Drop duplicate entries (same id) so React keys stay unique.
+    const seen = new Set<string>();
+    return stored.filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+  });
+  const [history, setHistory] = useState<HistoryEntry[]>(() => {
+    const stored = loadStored<HistoryEntry[]>(STORAGE_KEYS.history, []);
+    const seen = new Set<string>();
+    return stored.filter((entry) => {
+      if (seen.has(entry.id)) return false;
+      seen.add(entry.id);
+      return true;
+    });
+  });
   const [queue, setQueue] = useState<QueueItem[]>([]);
+  const settingsRef = useRef(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+  const historyClearedAtRef = useRef<number>(
+    Number((typeof localStorage !== 'undefined' && localStorage.getItem('tatumusic_history_cleared_at')) || 0)
+  );
+  const removedLibraryIdsRef = useRef<Set<string>>(
+    new Set(
+      loadStored<string[]>('tatumusic_library_removed', [])
+    )
+  );
+  const clearedQueueIdsRef = useRef<Set<string>>(
+    new Set(loadStored<string[]>('tatumusic_queue_cleared', []))
+  );
 
   // Download tab state — preload first sample preview so the screen is immediately rich & interactive
   const [urlInput, setUrlInput] = useState<string>('');
@@ -97,6 +195,9 @@ export default function App() {
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
   const dragDepthRef = useRef<number>(0);
 
+  // Stem separation modal target
+  const [stemTarget, setStemTarget] = useState<LibraryItem | null>(null);
+
   // Tag editor modal
   const [tagModalTarget, setTagModalTarget] = useState<
     | { mode: 'preview'; coverUrl: string; metadata: MediaMetadata }
@@ -108,6 +209,7 @@ export default function App() {
   const [playingTrackId, setPlayingTrackId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
+  const [audioDurationSec, setAudioDurationSec] = useState<number>(0);
   const [volume, setVolume] = useState<number>(0.45);
 
   // yt-dlp updater simulation
@@ -137,7 +239,7 @@ export default function App() {
           ...prev,
           outputDir: s.download_dir || prev.outputDir,
           maxConcurrency: s.max_concurrent || prev.maxConcurrency,
-          defaultFormat: (s.default_preset as AppSettings['defaultFormat']) || prev.defaultFormat,
+          defaultFormat: presetToFormatId(s.default_preset) || prev.defaultFormat,
           browserCookies: (s.cookies_browser as AppSettings['browserCookies']) || prev.browserCookies,
           watchClipboard: s.watch_clipboard,
           telemetryOptIn: s.telemetry_opt_in,
@@ -182,7 +284,9 @@ export default function App() {
       try {
         const rows = await api.listDownloads();
         if (cancelled) return;
-        const mapped: QueueItem[] = rows.map((r) => ({
+        const mapped: QueueItem[] = rows
+          .filter((r) => !clearedQueueIdsRef.current.has(r.id))
+          .map((r) => ({
           id: r.id,
           url: r.url,
           title: r.title ?? 'Download',
@@ -191,20 +295,127 @@ export default function App() {
           year: '2026',
           genre: '',
           coverUrl: r.thumbnail ?? '',
-          formatId: (r.preset as FormatId) || 'mp3-320',
+          formatId: presetToFormatId(r.preset),
           durationSec: 0,
-          totalBytes: 0,
-          downloadedBytes: 0,
-          progress: r.progress ?? 0,
+          totalBytes: r.size_bytes ?? 0,
+          downloadedBytes: r.status === 'done' ? (r.size_bytes ?? 0) : 0,
+          progress: r.status === 'done' ? 100 : (r.progress ?? 0),
           speedBytesPerSec: 0,
           etaSec: 0,
-          status: (r.status === 'done' ? 'completed' : r.status === 'error' ? 'error' : r.status === 'paused' ? 'paused' : r.status === 'queued' ? 'queued' : 'downloading') as QueueItem['status'],
+          status: (r.status === 'done' ? 'completed' : r.status === 'error' ? 'error' : r.status === 'canceled' ? 'canceled' : r.status === 'paused' ? 'paused' : r.status === 'queued' ? 'queued' : 'downloading') as QueueItem['status'],
           outputPath: r.output_path ?? '',
           cliCommand: '',
           addedAt: r.created_at * 1000,
           errorMessage: r.error ?? undefined,
         }));
-        setQueue(mapped);
+        setQueue((prev) => {
+          const prevMap = new Map(prev.map((i) => [i.id, i]));
+          return mapped.map((item) => {
+            const old = prevMap.get(item.id);
+            if (!old) return item;
+            // Preserve live progress for in-flight items so polling doesn't reset to 0.
+            if (item.status === 'downloading' && (old.status === 'downloading' || old.status === 'queued')) {
+              return {
+                ...item,
+                progress: old.progress,
+                speedBytesPerSec: old.speedBytesPerSec,
+                etaSec: old.etaSec,
+                downloadedBytes: old.downloadedBytes,
+                totalBytes: old.totalBytes || item.totalBytes,
+              };
+            }
+            if (item.status === 'completed') {
+              return { ...item, progress: 100, speedBytesPerSec: 0, etaSec: 0 };
+            }
+            return item;
+          });
+        });
+        // Completed downloads belong in the local library.
+        const doneItems: LibraryItem[] = rows
+          .filter((r) => r.status === 'done' && r.output_path)
+          .map((r) => ({
+            id: r.id,
+            title: r.title ?? 'Download',
+            artist: r.artist ?? '',
+            album: r.album ?? '',
+            year: '2026',
+            genre: '',
+            coverUrl: r.thumbnail ?? '',
+            formatId: presetToFormatId(r.preset),
+            durationSec: 0,
+            sizeBytes: r.size_bytes ?? 0,
+            filePath: r.output_path ?? '',
+            sourceUrl: r.url,
+            downloadedAt: new Date((r.finished_at ?? r.created_at) * 1000).toISOString(),
+            embeddedCover: true,
+            embeddedTags: true,
+            seedPitch: 220,
+          }));
+        if (doneItems.length > 0) {
+          setLibrary((prev) => {
+            const map = new Map(prev.map((item) => [item.id, item]));
+            let changed = false;
+            for (const d of doneItems) {
+              if (removedLibraryIdsRef.current.has(d.id)) continue;
+              const old = map.get(d.id);
+              if (!old) {
+                map.set(d.id, d);
+                changed = true;
+              } else if (old.filePath !== d.filePath || old.sizeBytes !== d.sizeBytes) {
+                map.set(d.id, { ...old, filePath: d.filePath, sizeBytes: d.sizeBytes });
+                changed = true;
+              }
+            }
+            return changed ? Array.from(map.values()) : prev;
+          });
+        }
+        // Completed, failed and canceled downloads feed the history log.
+        const historyEntries: HistoryEntry[] = rows
+          .filter((r) => {
+            if (r.status !== 'done' && r.status !== 'error' && r.status !== 'canceled') return false;
+            const ts = (r.finished_at ?? r.created_at) * 1000;
+            return ts > historyClearedAtRef.current;
+          })
+          .map((r) => {
+            const formatId = presetToFormatId(r.preset);
+            const status = r.status === 'done' ? 'completed' : r.status === 'canceled' ? 'canceled' : 'error';
+            const ts = (r.finished_at ?? r.created_at) * 1000;
+            return {
+              id: r.id,
+              title: r.title ?? 'Download',
+              artist: r.artist ?? '',
+              album: r.album ?? '',
+              coverUrl: r.thumbnail ?? '',
+              url: r.url,
+              formatId,
+              status,
+              filePath: r.output_path ?? '',
+              timestamp: new Date(ts).toLocaleString('pt-BR'),
+              durationLabel: '',
+              sizeBytes: r.size_bytes ?? 0,
+              cliCommand: buildYtDlpCommand({ url: r.url, formatId, settings: settingsRef.current }),
+              errorReason: r.error ?? undefined,
+            };
+          });
+        if (historyEntries.length > 0) {
+          setHistory((prev) => {
+            const map = new Map(prev.map((entry) => [entry.id, entry]));
+            let changed = false;
+            for (const entry of historyEntries) {
+              const old = map.get(entry.id);
+              if (
+                !old ||
+                old.status !== entry.status ||
+                old.filePath !== entry.filePath ||
+                old.timestamp !== entry.timestamp
+              ) {
+                map.set(entry.id, entry);
+                changed = true;
+              }
+            }
+            return changed ? Array.from(map.values()) : prev;
+          });
+        }
       } catch {
         // Backend unavailable; keep current
       }
@@ -212,6 +423,70 @@ export default function App() {
     load();
     const interval = window.setInterval(load, 2000);
     return () => { cancelled = true; window.clearInterval(interval); };
+  }, []);
+
+  // Live progress from backend events
+  useEffect(() => {
+    let unsubs: Array<() => void> = [];
+    let cancelled = false;
+    (async () => {
+      try {
+        const u1 = await listen<DownloadProgress>('download://progress', (e) => {
+          const p = e.payload;
+          setQueue((prev) =>
+            prev.map((item) =>
+              item.id === p.id
+                ? {
+                    ...item,
+                    progress: Number.isFinite(p.percent) ? p.percent : item.progress,
+                    speedBytesPerSec: Number.isFinite(p.speed) ? p.speed : item.speedBytesPerSec,
+                    etaSec: Number.isFinite(p.eta) ? p.eta : item.etaSec,
+                    downloadedBytes: Number.isFinite(p.downloaded_bytes) ? p.downloaded_bytes : item.downloadedBytes,
+                    totalBytes: p.total_bytes > 0 ? p.total_bytes : item.totalBytes,
+                    status: item.status === 'queued' ? 'downloading' : item.status,
+                  }
+                : item
+            )
+          );
+        });
+        if (cancelled) { u1(); return; }
+        unsubs.push(u1);
+        const u2 = await listen<{ id: string; output_path?: string | null }>('download://done', (e) => {
+          setQueue((prev) =>
+            prev.map((item) =>
+              item.id === e.payload.id
+                ? {
+                    ...item,
+                    status: 'completed',
+                    progress: 100,
+                    outputPath: e.payload.output_path ?? item.outputPath,
+                  }
+                : item
+            )
+          );
+        });
+        if (cancelled) { u2(); return; }
+        unsubs.push(u2);
+        const u3 = await listen<{ id: string; error: string }>('download://error', (e) => {
+          setQueue((prev) =>
+            prev.map((item) => {
+              if (item.id !== e.payload.id) return item;
+              // Ignore late error events for items the user canceled/paused.
+              if (item.status === 'canceled' || item.status === 'paused') return item;
+              return { ...item, status: 'error', errorMessage: e.payload.error };
+            })
+          );
+        });
+        if (cancelled) { u3(); return; }
+        unsubs.push(u3);
+      } catch {
+        // Backend unavailable; polling still works
+      }
+    })();
+    return () => {
+      cancelled = true;
+      unsubs.forEach((u) => u());
+    };
   }, []);
 
   // Mini-player elapsed ticker
@@ -223,20 +498,20 @@ export default function App() {
   useEffect(() => {
     if (!isPlaying || !playingTrack) return;
     const timer = window.setInterval(() => {
-      setElapsedSec((prev) => {
-        if (prev + 1 >= playingTrack.durationSec) {
-          tatuAudioEngine.pause();
-          setIsPlaying(false);
-          return 0;
-        }
-        return prev + 1;
-      });
-    }, 1000);
+      setElapsedSec(tatuAudioEngine.getCurrentTime());
+      const dur = tatuAudioEngine.getDuration();
+      if (dur > 0) setAudioDurationSec(dur);
+    }, 250);
     return () => window.clearInterval(timer);
   }, [isPlaying, playingTrack]);
 
   useEffect(() => {
+    tatuAudioEngine.onEnded(() => {
+      setIsPlaying(false);
+      setElapsedSec(0);
+    });
     return () => {
+      tatuAudioEngine.onEnded(null);
       tatuAudioEngine.stop();
     };
   }, []);
@@ -414,47 +689,66 @@ export default function App() {
   };
 
   const handlePlayTrack = (item: LibraryItem) => {
+    if (!item.filePath) {
+      addToast('Arquivo indisponível', 'O caminho do arquivo não foi encontrado.', 'danger');
+      return;
+    }
+    const kind = getFormatOption(item.formatId).kind;
+    const ext = item.filePath.toLowerCase().split('.').pop() ?? '';
+    const isVideoFile = kind === 'video' || ['mp4', 'mkv', 'webm', 'mov', 'avi'].includes(ext);
+    if (isVideoFile) {
+      void openPath(item.filePath)
+        .then(() => addToast('Abrindo vídeo', 'Reprodução no player padrão do sistema.', 'neutral'))
+        .catch(() => addToast('Não foi possível abrir', item.filePath, 'danger'));
+      return;
+    }
     if (playingTrackId === item.id) {
       if (isPlaying) {
         tatuAudioEngine.pause();
         setIsPlaying(false);
       } else {
-        tatuAudioEngine.start(item.seedPitch);
-        setIsPlaying(true);
+        void tatuAudioEngine.resume().then((ok) => {
+          if (ok) setIsPlaying(true);
+        });
       }
       return;
     }
 
     setPlayingTrackId(item.id);
     setElapsedSec(0);
+    setAudioDurationSec(item.durationSec > 0 ? item.durationSec : 0);
     setIsPlaying(true);
     tatuAudioEngine.setVolume(volume);
-    tatuAudioEngine.start(item.seedPitch);
+    void tatuAudioEngine.playFile(item.filePath, 0).then((ok) => {
+      if (!ok) {
+        setIsPlaying(false);
+        addToast('Não foi possível tocar', item.filePath, 'danger');
+      }
+    });
   };
 
-  const handleUpdateYtDlp = () => {
+  const handleUpdateYtDlp = async () => {
     if (isUpdatingYtDlp) return;
     setIsUpdatingYtDlp(true);
-    setUpdateProgress(12);
-
-    const steps = [34, 62, 86, 100];
-    steps.forEach((pct, idx) => {
-      window.setTimeout(() => {
-        setUpdateProgress(pct);
-        if (pct === 100) {
-          setIsUpdatingYtDlp(false);
-          setSettings((prev) => ({
-            ...prev,
-            ytDlpVersion: prev.ytDlpLatestVersion,
-          }));
-          addToast(
-            'yt-dlp atualizado com sucesso',
-            `Versão ${settings.ytDlpLatestVersion} pronta para uso.`,
-            'success'
-          );
-        }
-      }, (idx + 1) * 320);
-    });
+    setUpdateProgress(15);
+    try {
+      const msg = await api.updateYtdlp();
+      setUpdateProgress(100);
+      setSettings((prev) => ({
+        ...prev,
+        ytDlpVersion: prev.ytDlpLatestVersion,
+      }));
+      addToast(
+        'yt-dlp atualizado',
+        msg.split('\n').find((l) => l.trim())?.trim() || 'Binário atualizado.',
+        'success'
+      );
+    } catch (e) {
+      addToast('Falha ao atualizar yt-dlp', String(e), 'danger');
+    } finally {
+      setIsUpdatingYtDlp(false);
+      setUpdateProgress(0);
+    }
   };
 
   // Mascot mood reflects real live app state
@@ -476,22 +770,22 @@ export default function App() {
   const currentNavInfo = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
 
   return (
-    <div className="toca-canvas-bg flex min-h-screen w-full flex-col text-[#f5e6d3] md:flex-row">
+    <div className="toca-canvas-bg flex min-h-screen w-full flex-col text-[color:var(--toca-ink)] md:flex-row">
       {/* Desktop Sidebar (Tauri Navigation Rail) */}
       <aside className="toca-glass-sidebar hidden w-[252px] shrink-0 flex-col justify-between p-4 md:sticky md:top-0 md:flex md:h-screen">
         <div className="space-y-6">
           {/* Brand Lockup with SVG Tatu Mascot */}
-          <div className="flex items-center gap-3 px-2 pt-1">
+          <div className="flex items-center gap-3 px-2 pt-1" data-tauri-drag-region>
             <TatuMascot
               mood={sidebarMascotMood}
               size={48}
               title="TatuMusic"
             />
             <div className="min-w-0">
-              <span className="block text-base font-bold tracking-tight text-[#f5e6d3] whitespace-nowrap">
+              <span className="block text-base font-bold tracking-tight text-white whitespace-nowrap">
                 TatuMusic
               </span>
-              <span className="block font-mono text-[11px] text-[#b8a391] whitespace-nowrap">
+              <span className="block font-mono text-[11px] text-white/75 whitespace-nowrap">
                 yt-dlp · ffmpeg
               </span>
             </div>
@@ -517,21 +811,23 @@ export default function App() {
                   aria-current={active ? 'page' : undefined}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all whitespace-nowrap ${
                     active
-                      ? 'toca-glass-active text-[#f5e6d3]'
-                      : 'text-[#b8a391] hover:bg-[#f5e6d3]/[0.05] hover:text-[#f5e6d3]'
+                      ? 'toca-glass-active text-white'
+                      : 'text-white/85 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-3">
                     <Icon
-                      className={`h-4 w-4 ${active ? 'text-[#E8A33D]' : 'text-[#9c8675]'}`}
+                      className={`h-4 w-4 ${active ? 'text-[color:var(--toca-gold-soft)]' : 'text-white/75'}`}
                       aria-hidden="true"
                     />
                     {item.label}
                   </span>
                   {count !== null && (
                     <span
-                      className={`font-mono text-xs tabular-nums ${
-                        active ? 'text-[#E8A33D]' : 'text-[#8c7767]'
+                      className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                        active
+                          ? 'bg-[var(--toca-gold-soft)]/20 text-[color:var(--toca-gold-soft)]'
+                          : 'bg-white/15 text-white'
                       }`}
                     >
                       {count}
@@ -544,15 +840,15 @@ export default function App() {
         </div>
 
         {/* Bottom Burrow Destination Summary */}
-        <div className="toca-well rounded-xl p-3.5">
-          <p className="text-[11px] font-medium text-[#b8a391]">Pasta da toca</p>
+        <div className="rounded-xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm">
+          <p className="text-[11px] font-medium text-white/75">Pasta da toca</p>
           <p
-            className="mt-0.5 truncate font-mono text-xs text-[#E8A33D]"
+            className="mt-0.5 truncate font-mono text-xs font-medium text-[color:var(--toca-gold-soft)]"
             title={settings.outputDir}
           >
             {settings.outputDir}
           </p>
-          <p className="mt-1.5 font-mono text-[11px] tabular-nums text-[#8c7767]">
+          <p className="mt-1.5 font-mono text-[11px] tabular-nums text-white/70">
             Preset: {getFormatOption(settings.defaultFormat).shortLabel}
           </p>
         </div>
@@ -560,36 +856,99 @@ export default function App() {
 
       {/* Main Content Workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Clean Top Header Bar (3-zone desktop contract) */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-[#3a2e26]/85 bg-[#1A1512]/80 px-5 py-3.5 backdrop-blur-xl md:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+        {/* Clean Top Header Bar with custom window controls */}
+        <header
+          data-tauri-drag-region
+          className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-[color:var(--toca-ink)]/12 bg-[var(--toca-header)]/95 px-5 py-3 backdrop-blur-md md:px-8"
+        >
+          <div className="flex min-w-0 items-center gap-3" data-tauri-drag-region>
             <div className="md:hidden">
               <TatuMascot mood={sidebarMascotMood} size={34} title="TatuMusic" />
             </div>
-            <h1 className="truncate text-base font-semibold tracking-tight text-[#f5e6d3]">
+            <h1 className="truncate text-base font-semibold tracking-tight text-[color:var(--toca-ink)]">
               {currentNavInfo.title}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              aria-label={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
+              aria-pressed={theme === 'dark'}
+              title={theme === 'dark' ? 'Modo claro' : 'Modo escuro'}
+              className="toca-glass-interactive inline-flex h-9 w-9 items-center justify-center rounded-xl text-[color:var(--toca-ink)]"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-[color:var(--toca-gold)]" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => {
                 setActiveTab('download');
                 void handlePasteFromClipboard();
               }}
-              className="toca-glass-interactive inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-[#f5e6d3] whitespace-nowrap"
+              className="toca-glass-interactive inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-[color:var(--toca-ink)] whitespace-nowrap"
             >
-              <ClipboardPaste className="h-3.5 w-3.5 text-[#E8A33D]" />
+              <ClipboardPaste className="h-3.5 w-3.5 text-[color:var(--toca-wine-accent)]" />
               Colar link
             </button>
+
+            <div className="ml-2 flex items-center gap-1 border-l border-[color:var(--toca-ink)]/12 pl-3">
+              <button
+                type="button"
+                aria-label="Minimizar janela"
+                onClick={() => {
+                  try {
+                    void getCurrentWindow().minimize();
+                  } catch {
+                    // ignore outside Tauri
+                  }
+                }}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[color:var(--toca-ink)]/70 transition-colors hover:bg-[var(--toca-ink)]/10 hover:text-[color:var(--toca-ink)]"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Maximizar janela"
+                onClick={() => {
+                  try {
+                    void getCurrentWindow().toggleMaximize();
+                  } catch {
+                    // ignore outside Tauri
+                  }
+                }}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[color:var(--toca-ink)]/70 transition-colors hover:bg-[var(--toca-ink)]/10 hover:text-[color:var(--toca-ink)]"
+              >
+                <Square className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Fechar janela"
+                onClick={() => {
+                  try {
+                    void getCurrentWindow().close();
+                  } catch {
+                    // ignore outside Tauri
+                  }
+                }}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[color:var(--toca-ink)]/70 transition-colors hover:bg-[var(--toca-wine)] hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </header>
 
         {/* Mobile Bottom-Compact Nav Bar (<= 15% viewport height) */}
         <nav
           aria-label="Navegação móvel"
-          className="flex items-center gap-1 overflow-x-auto border-b border-[#3a2e26] bg-[#1A1512]/90 px-3 py-2 md:hidden"
+          className="flex items-center gap-1 overflow-x-auto border-b border-[color:var(--toca-ink)]/12 bg-[var(--toca-sidebar-start)] px-3 py-2 md:hidden"
         >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -602,11 +961,11 @@ export default function App() {
                 aria-current={active ? 'page' : undefined}
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
                   active
-                    ? 'toca-glass-active text-[#f5e6d3]'
-                    : 'text-[#b8a391]'
+                    ? 'toca-glass-active text-white'
+                    : 'text-white/80'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 text-[#E8A33D]" aria-hidden="true" />
+                <Icon className="h-3.5 w-3.5 text-[color:var(--toca-gold-soft)]" aria-hidden="true" />
                 {item.label}
               </button>
             );
@@ -671,18 +1030,41 @@ export default function App() {
               }}
               onStartDownload={handleStartDownload}
               queue={queue}
-              onPauseQueueItem={(id) => void api.cancel(id)}
               onResumeQueueItem={(id) => void api.resume(id)}
               onCancelQueueItem={(id) => void api.cancel(id)}
               onRetryQueueItem={(id) => void api.resume(id)}
-              onClearFinishedQueue={() =>
-                setQueue((prev) =>
-                  prev.filter(
+              onClearFinishedQueue={() => {
+                setQueue((prev) => {
+                  const finished = prev.filter(
                     (item) =>
-                      item.status !== 'completed' && item.status !== 'canceled'
-                  )
-                )
-              }
+                      item.status === 'completed' ||
+                      item.status === 'canceled' ||
+                      item.status === 'error'
+                  );
+                  finished.forEach((item) => clearedQueueIdsRef.current.add(item.id));
+                  saveStored('tatumusic_queue_cleared', [...clearedQueueIdsRef.current]);
+                  return prev.filter(
+                    (item) =>
+                      item.status !== 'completed' &&
+                      item.status !== 'canceled' &&
+                      item.status !== 'error'
+                  );
+                });
+              }}
+              onDeleteQueueItem={(id) => {
+                const item = queue.find((q) => q.id === id);
+                if (
+                  item &&
+                  (item.status === 'downloading' ||
+                    item.status === 'queued' ||
+                    item.status === 'paused')
+                ) {
+                  void api.cancel(id).catch(() => {});
+                }
+                clearedQueueIdsRef.current.add(id);
+                saveStored('tatumusic_queue_cleared', [...clearedQueueIdsRef.current]);
+                setQueue((prev) => prev.filter((q) => q.id !== id));
+              }}
             />
           )}
 
@@ -714,13 +1096,26 @@ export default function App() {
                 addToast('Caminho copiado', filePath);
               }}
               onRevealInFolder={(item) => {
-                addToast('Abrindo pasta local', item.filePath);
+                void revealItemInDir(item.filePath)
+                  .catch(() => addToast('Não foi possível abrir a pasta', item.filePath, 'danger'));
               }}
+              {...(isPro
+                ? { onSeparateStems: (item: LibraryItem) => setStemTarget(item) }
+                : {})}
               onRemoveItem={(id) => {
                 if (playingTrackId === id) {
                   tatuAudioEngine.stop();
                   setPlayingTrackId(null);
                   setIsPlaying(false);
+                }
+                removedLibraryIdsRef.current.add(id);
+                try {
+                  localStorage.setItem(
+                    'tatumusic_library_removed',
+                    JSON.stringify(Array.from(removedLibraryIdsRef.current))
+                  );
+                } catch {
+                  // ignore
                 }
                 setLibrary((prev) => prev.filter((item) => item.id !== id));
                 addToast('Item removido da biblioteca', undefined, 'neutral');
@@ -745,6 +1140,13 @@ export default function App() {
                 addToast('Comando yt-dlp copiado', 'Pronto para executar no terminal.');
               }}
               onClearHistory={() => {
+                const now = Date.now();
+                historyClearedAtRef.current = now;
+                try {
+                  localStorage.setItem('tatumusic_history_cleared_at', String(now));
+                } catch {
+                  // ignore
+                }
                 setHistory([]);
                 addToast('Histórico limpo', undefined, 'neutral');
               }}
@@ -762,7 +1164,7 @@ export default function App() {
                 // Sync to backend
                 if (patch.outputDir !== undefined) void api.setSetting('download_dir', patch.outputDir);
                 if (patch.maxConcurrency !== undefined) void api.setSetting('max_concurrent', String(patch.maxConcurrency));
-                if (patch.defaultFormat !== undefined) void api.setSetting('default_preset', patch.defaultFormat);
+                if (patch.defaultFormat !== undefined) void api.setSetting('default_preset', formatIdToPreset(patch.defaultFormat));
                 if (patch.browserCookies !== undefined) void api.setSetting('cookies_browser', patch.browserCookies);
                 if (patch.watchClipboard !== undefined) void api.setSetting('watch_clipboard', String(patch.watchClipboard));
                 if (patch.telemetryOptIn !== undefined) void api.setSetting('telemetry_opt_in', String(patch.telemetryOptIn));
@@ -770,13 +1172,12 @@ export default function App() {
               onUpdateYtDlp={handleUpdateYtDlp}
               isUpdatingYtDlp={isUpdatingYtDlp}
               updateProgress={updateProgress}
-              onVerifyFfmpeg={() =>
-                addToast(
-                  'ffmpeg verificado',
-                  `Versão ${settings.ffmpegVersion} operacional.`,
-                  'success'
-                )
-              }
+              onVerifyFfmpeg={() => {
+                void api
+                  .checkFfmpeg()
+                  .then((version) => addToast('ffmpeg verificado', version, 'success'))
+                  .catch((err) => addToast('ffmpeg indisponível', String(err), 'danger'));
+              }}
               licenseStatus={licenseStatus}
               onActivateLicense={async (key) => {
                 try {
@@ -825,42 +1226,69 @@ export default function App() {
             setPreview((prev) => (prev ? { ...prev, metadata: updated } : null));
             addToast('Metadados da prévia atualizados', updated.title, 'success');
           } else {
+            const target = tagModalTarget;
+            const item = library.find((it) => it.id === target.itemId);
             setLibrary((prev) =>
-              prev.map((item) =>
-                item.id === tagModalTarget.itemId
+              prev.map((it) =>
+                it.id === target.itemId
                   ? {
-                      ...item,
+                      ...it,
                       title: updated.title,
                       artist: updated.artist,
                       album: updated.album,
                       year: updated.year,
                       genre: updated.genre,
-                      filePath: buildOutputPath(
-                        settings.outputDir,
-                        settings.pathTemplate,
-                        updated,
-                        item.formatId
-                      ),
                     }
-                  : item
+                  : it
               )
             );
-            addToast('Tags embutidas salvas', `${updated.title} — ${updated.album}`, 'success');
+            if (item?.filePath) {
+              void api
+                .writeTags(item.filePath, {
+                  title: updated.title,
+                  artist: updated.artist,
+                  album: updated.album,
+                  genre: updated.genre,
+                  year: updated.year,
+                })
+                .then(() => addToast('Tags embutidas salvas', `${updated.title} — ${updated.album}`, 'success'))
+                .catch((err) => addToast('Falha ao gravar tags no arquivo', String(err), 'danger'));
+            }
           }
           setTagModalTarget(null);
         }}
       />
 
+      {stemTarget && (
+        <StemModelsModal
+          itemTitle={stemTarget.title}
+          onClose={() => setStemTarget(null)}
+          onSeparate={async (modelId) => {
+            const stems = await api.separateStems(stemTarget.filePath, modelId);
+            addToast(
+              'Stems separados',
+              stems.length > 0 ? `${stems.length} arquivo(s) em stems/` : 'Concluído',
+              'success'
+            );
+          }}
+          addToast={addToast}
+        />
+      )}
+
       <MiniPlayerBar
         track={playingTrack}
         isPlaying={isPlaying}
         elapsedSec={elapsedSec}
+        durationSec={audioDurationSec}
         volume={volume}
         onTogglePlay={() => {
           if (!playingTrack) return;
           handlePlayTrack(playingTrack);
         }}
-        onSeek={(sec) => setElapsedSec(sec)}
+        onSeek={(sec) => {
+          tatuAudioEngine.seek(sec);
+          setElapsedSec(sec);
+        }}
         onVolumeChange={(v) => {
           setVolume(v);
           tatuAudioEngine.setVolume(v);
@@ -870,6 +1298,7 @@ export default function App() {
           setIsPlaying(false);
           setPlayingTrackId(null);
           setElapsedSec(0);
+          setAudioDurationSec(0);
         }}
       />
 

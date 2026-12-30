@@ -84,9 +84,9 @@ export function SettingsView({
     dirInput || '~/Música/TatuMusic',
     settings.pathTemplate,
     {
-      title: 'Estrada de Minas',
-      artist: 'Lucas & Os Ventos',
-      album: 'Horizontes de Terra',
+      title: 'Título da Música',
+      artist: 'Artista',
+      album: 'Álbum',
     },
     settings.defaultFormat
   );
@@ -98,8 +98,8 @@ export function SettingsView({
       {/* Pasta de destino */}
       <section className="toca-glass-elevated rounded-2xl p-6">
         <div className="flex items-center gap-2.5">
-          <FolderOpen className="h-4 w-4 text-[#E8A33D]" aria-hidden="true" />
-          <h2 className="text-base font-semibold text-[#f5e6d3]">
+          <FolderOpen className="h-4 w-4 text-[color:var(--toca-accent)]" aria-hidden="true" />
+          <h2 className="text-base font-semibold text-[color:var(--toca-ink)]">
             Pasta de destino e organização
           </h2>
         </div>
@@ -108,7 +108,7 @@ export function SettingsView({
           <div>
             <label
               htmlFor="settings-output-dir"
-              className="mb-1.5 block text-xs font-medium text-[#b8a391]"
+              className="mb-1.5 block text-xs font-medium text-[color:var(--toca-muted)]"
             >
               Diretório padrão de downloads
             </label>
@@ -121,7 +121,7 @@ export function SettingsView({
                   setDirInput(e.target.value);
                   onUpdateSettings({ outputDir: e.target.value || '~/Música/TatuMusic' });
                 }}
-                className="toca-well flex-1 rounded-xl px-3.5 py-2.5 font-mono text-sm text-[#f5e6d3] outline-none"
+                className="toca-well flex-1 rounded-xl px-3.5 py-2.5 font-mono text-sm text-[color:var(--toca-ink)] outline-none"
               />
               <div className="flex flex-wrap gap-1.5">
                 {FOLDER_PRESETS.map((preset) => (
@@ -134,8 +134,8 @@ export function SettingsView({
                     }}
                     className={`rounded-lg px-3 py-2 font-mono text-xs transition-colors whitespace-nowrap ${
                       settings.outputDir === preset
-                        ? 'toca-glass-active text-[#f5e6d3]'
-                        : 'toca-glass-interactive text-[#b8a391]'
+                        ? 'toca-glass-active text-[color:var(--toca-on-dark)]'
+                        : 'toca-glass-interactive text-[color:var(--toca-muted)]'
                     }`}
                   >
                     {preset}
@@ -146,7 +146,7 @@ export function SettingsView({
           </div>
 
           <div>
-            <span className="mb-2 block text-xs font-medium text-[#b8a391]">
+            <span className="mb-2 block text-xs font-medium text-[color:var(--toca-muted)]">
               Estrutura de subpastas e nomes
             </span>
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
@@ -162,8 +162,20 @@ export function SettingsView({
                       active ? 'toca-glass-active' : 'toca-glass-interactive'
                     }`}
                   >
-                    <p className="text-sm font-semibold text-[#f5e6d3]">{tpl.label}</p>
-                    <p className="mt-1 text-xs text-[#b8a391]">{tpl.sample}</p>
+                    <p
+                      className={`text-sm font-semibold ${
+                        active ? 'text-[color:var(--toca-on-dark)]' : 'text-[color:var(--toca-ink-strong)]'
+                      }`}
+                    >
+                      {tpl.label}
+                    </p>
+                    <p
+                      className={`mt-1 text-xs ${
+                        active ? 'text-[color:var(--toca-on-dark)]/82' : 'text-[color:var(--toca-muted)]'
+                      }`}
+                    >
+                      {tpl.sample}
+                    </p>
                   </button>
                 );
               })}
@@ -171,10 +183,10 @@ export function SettingsView({
           </div>
 
           <div className="toca-well rounded-xl px-3.5 py-2.5">
-            <span className="text-[11px] font-medium text-[#9c8675]">
+            <span className="text-[11px] font-medium text-[color:var(--toca-muted-2)]">
               Prévia do caminho salvo:
             </span>
-            <p className="mt-0.5 truncate font-mono text-xs text-[#E8A33D]">
+            <p className="mt-0.5 truncate font-mono text-xs text-[color:var(--toca-accent)]">
               {previewPath}
             </p>
           </div>
@@ -185,8 +197,8 @@ export function SettingsView({
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="toca-glass rounded-2xl p-6 space-y-5">
           <div className="flex items-center gap-2.5">
-            <Layers className="h-4 w-4 text-[#E8A33D]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[#f5e6d3]">
+            <Layers className="h-4 w-4 text-[color:var(--toca-accent)]" aria-hidden="true" />
+            <h2 className="text-base font-semibold text-[color:var(--toca-ink)]">
               Concorrência e formato padrão
             </h2>
           </div>
@@ -195,11 +207,11 @@ export function SettingsView({
             <div className="mb-2 flex items-center justify-between">
               <label
                 htmlFor="settings-concurrency"
-                className="text-xs font-medium text-[#b8a391]"
+                className="text-xs font-medium text-[color:var(--toca-muted)]"
               >
                 Concorrência máxima na fila
               </label>
-              <span className="font-mono text-sm font-semibold tabular-nums text-[#E8A33D]">
+              <span className="font-mono text-sm font-semibold tabular-nums text-[color:var(--toca-accent)]">
                 {settings.maxConcurrency}{' '}
                 {settings.maxConcurrency === 1 ? 'download' : 'downloads'}
               </span>
@@ -217,17 +229,17 @@ export function SettingsView({
               }
               className="toca-range w-full"
             />
-            <div className="mt-1.5 flex justify-between font-mono text-[11px] tabular-nums text-[#8c7767]">
+            <div className="mt-1.5 flex justify-between font-mono text-[11px] tabular-nums text-[color:var(--toca-subtle)]">
               <span>1 (Suave)</span>
               <span>3 (Equilibrado)</span>
               <span>6 (Máximo)</span>
             </div>
           </div>
 
-          <div className="border-t border-[#3a2e26] pt-4">
+          <div className="border-t border-[color:var(--toca-border)] pt-4">
             <label
               htmlFor="settings-default-format"
-              className="mb-1.5 block text-xs font-medium text-[#b8a391]"
+              className="mb-1.5 block text-xs font-medium text-[color:var(--toca-muted)]"
             >
               Preset padrão ao abrir a aba Baixar
             </label>
@@ -239,10 +251,10 @@ export function SettingsView({
                   defaultFormat: e.target.value as AppSettings['defaultFormat'],
                 })
               }
-              className="toca-well w-full rounded-xl px-3.5 py-2.5 text-sm text-[#f5e6d3] outline-none"
+              className="toca-well w-full rounded-xl px-3.5 py-2.5 text-sm text-[color:var(--toca-ink)] outline-none"
             >
               {FORMAT_OPTIONS.map((fmt) => (
-                <option key={fmt.id} value={fmt.id} className="bg-[#1A1512]">
+                <option key={fmt.id} value={fmt.id} className="bg-[var(--toca-header)]">
                   {fmt.label} — {fmt.codecLabel}
                 </option>
               ))}
@@ -253,14 +265,14 @@ export function SettingsView({
         {/* Cookies do Navegador & Pós-processamento */}
         <div className="toca-glass rounded-2xl p-6 space-y-5">
           <div className="flex items-center gap-2.5">
-            <Cookie className="h-4 w-4 text-[#E8A33D]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[#f5e6d3]">
+            <Cookie className="h-4 w-4 text-[color:var(--toca-accent)]" aria-hidden="true" />
+            <h2 className="text-base font-semibold text-[color:var(--toca-ink)]">
               Cookies do navegador
             </h2>
           </div>
 
           <div>
-            <p className="mb-3 text-xs text-[#b8a391]">
+            <p className="mb-3 text-xs text-[color:var(--toca-muted)]">
               Importe cookies locais (<span className="font-mono">--cookies-from-browser</span>) para acessar playlists privadas, qualidade Premium ou vídeos com restrição de idade.
             </p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -274,8 +286,8 @@ export function SettingsView({
                     onClick={() => onUpdateSettings({ browserCookies: browser.id })}
                     className={`rounded-xl px-3 py-2 text-xs font-medium transition-all whitespace-nowrap ${
                       active
-                        ? 'toca-glass-active text-[#f5e6d3]'
-                        : 'toca-glass-interactive text-[#b8a391]'
+                        ? 'toca-glass-active text-[color:var(--toca-on-dark)]'
+                        : 'toca-glass-interactive text-[color:var(--toca-muted)]'
                     }`}
                   >
                     {browser.label}
@@ -285,10 +297,10 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="border-t border-[#3a2e26] pt-4 space-y-3">
+          <div className="border-t border-[color:var(--toca-border)] pt-4 space-y-3">
             <div className="flex items-center gap-2">
-              <Sliders className="h-4 w-4 text-[#E8A33D]" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-[#f5e6d3]">
+              <Sliders className="h-4 w-4 text-[color:var(--toca-accent)]" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-[color:var(--toca-ink)]">
                 Pós-processamento e área de transferência
               </h3>
             </div>
@@ -324,8 +336,8 @@ export function SettingsView({
                   className="flex items-center justify-between gap-4 py-1"
                 >
                   <div>
-                    <p className="text-sm font-medium text-[#f5e6d3]">{opt.label}</p>
-                    <p className="text-xs text-[#9c8675]">{opt.desc}</p>
+                    <p className="text-sm font-medium text-[color:var(--toca-ink)]">{opt.label}</p>
+                    <p className="text-xs text-[color:var(--toca-muted-2)]">{opt.desc}</p>
                   </div>
                   <button
                     type="button"
@@ -335,15 +347,15 @@ export function SettingsView({
                     onClick={() => onUpdateSettings({ [opt.key]: !checked })}
                     className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
                       checked
-                        ? 'border-[#E8A33D]/70 bg-[#E8A33D]/30'
-                        : 'border-[#3a2e26] bg-[#1A1512]'
+                        ? 'border-[color:var(--toca-accent)]/70 bg-[var(--toca-accent)]/30'
+                        : 'border-[color:var(--toca-border)] bg-[var(--toca-header)]'
                     }`}
                   >
                     <span
                       className={`block h-4 w-4 rounded-full transition-transform ${
                         checked
-                          ? 'translate-x-5.5 bg-[#E8A33D]'
-                          : 'translate-x-1 bg-[#9c8675]'
+                          ? 'translate-x-5.5 bg-[var(--toca-accent)]'
+                          : 'translate-x-1 bg-[var(--toca-muted-2)]'
                       }`}
                     />
                   </button>
@@ -364,17 +376,17 @@ export function SettingsView({
               title="Status do motor yt-dlp"
             />
             <div>
-              <h2 className="text-base font-semibold text-[#f5e6d3]">
+              <h2 className="text-base font-semibold text-[color:var(--toca-ink)]">
                 Motor yt-dlp e ffmpeg
               </h2>
-              <p className="mt-1 font-mono text-xs tabular-nums text-[#c7b3a0]">
+              <p className="mt-1 font-mono text-xs tabular-nums text-[color:var(--toca-muted)]">
                 yt-dlp {settings.ytDlpVersion}
-                <span className="mx-1.5 text-[#6B4226]" aria-hidden="true">
+                <span className="mx-1.5 text-[color:var(--toca-subtle)]" aria-hidden="true">
                   ·
                 </span>
                 ffmpeg {settings.ffmpegVersion}
               </p>
-              <p className="mt-1 text-xs text-[#9c8675]">
+              <p className="mt-1 text-xs text-[color:var(--toca-muted-2)]">
                 {isUpToDate
                   ? 'Seu binário yt-dlp está atualizado com os extratores mais recentes.'
                   : `Nova versão ${settings.ytDlpLatestVersion} disponível com correções de extração do YouTube.`}
@@ -386,7 +398,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={onVerifyFfmpeg}
-              className="toca-glass-interactive inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium text-[#f5e6d3] whitespace-nowrap"
+              className="toca-glass-interactive inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium text-[color:var(--toca-ink)] whitespace-nowrap"
             >
               <CheckCircle2 className="h-4 w-4 text-emerald-400" />
               Verificar ffmpeg
@@ -412,7 +424,7 @@ export function SettingsView({
 
         {isUpdatingYtDlp && (
           <div className="mt-4 space-y-1.5">
-            <div className="flex items-center justify-between font-mono text-xs tabular-nums text-[#E8A33D]">
+            <div className="flex items-center justify-between font-mono text-xs tabular-nums text-[color:var(--toca-accent)]">
               <span>Baixando pacote yt-dlp {settings.ytDlpLatestVersion}...</span>
               <span>{updateProgress}%</span>
             </div>
@@ -442,12 +454,12 @@ export function SettingsView({
       {/* Telemetria (Pro) */}
       {isPro && (
         <section className="toca-glass-elevated rounded-2xl p-6 space-y-3">
-          <h2 className="text-base font-semibold text-[#f5e6d3]">Telemetria (Pro)</h2>
-          <p className="text-xs text-[#b8a391]">
+          <h2 className="text-base font-semibold text-[color:var(--toca-ink)]">Telemetria (Pro)</h2>
+          <p className="text-xs text-[color:var(--toca-muted)]">
             Opt-in, anônima, desligada por padrão. Ajuda a melhorar o produto.
           </p>
           <div className="flex items-center justify-between gap-4 py-1">
-            <p className="text-sm font-medium text-[#f5e6d3]">Enviar métricas de uso</p>
+            <p className="text-sm font-medium text-[color:var(--toca-ink)]">Enviar métricas de uso</p>
             <button
               type="button"
               role="switch"
@@ -456,15 +468,15 @@ export function SettingsView({
               onClick={() => onUpdateSettings({ telemetryOptIn: !settings.telemetryOptIn })}
               className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
                 settings.telemetryOptIn
-                  ? 'border-[#E8A33D]/70 bg-[#E8A33D]/30'
-                  : 'border-[#3a2e26] bg-[#1A1512]'
+                  ? 'border-[color:var(--toca-accent)]/70 bg-[var(--toca-accent)]/30'
+                  : 'border-[color:var(--toca-border)] bg-[var(--toca-header)]'
               }`}
             >
               <span
                 className={`block h-4 w-4 rounded-full transition-transform ${
                   settings.telemetryOptIn
-                    ? 'translate-x-5.5 bg-[#E8A33D]'
-                    : 'translate-x-1 bg-[#9c8675]'
+                    ? 'translate-x-5.5 bg-[var(--toca-accent)]'
+                    : 'translate-x-1 bg-[var(--toca-muted-2)]'
                 }`}
               />
             </button>
@@ -474,8 +486,8 @@ export function SettingsView({
 
       {/* Licença Pro */}
       <section className="toca-glass-elevated rounded-2xl p-6 space-y-4">
-        <h2 className="text-base font-semibold text-[#f5e6d3]">Licença Pro</h2>
-        <p className="text-xs text-[#b8a391]">
+        <h2 className="text-base font-semibold text-[color:var(--toca-ink)]">Licença Pro</h2>
+        <p className="text-xs text-[color:var(--toca-muted)]">
           {licenseStatus?.message ?? 'Edição Core.'}
         </p>
         <div className="flex flex-col gap-2.5 sm:flex-row">
@@ -484,7 +496,7 @@ export function SettingsView({
             value={licenseKey}
             onChange={(e) => setLicenseKey(e.target.value)}
             placeholder="TM-XXXX-XXXX-XXXX"
-            className="toca-well flex-1 rounded-xl px-3.5 py-2.5 font-mono text-sm text-[#f5e6d3] outline-none"
+            className="toca-well flex-1 rounded-xl px-3.5 py-2.5 font-mono text-sm text-[color:var(--toca-ink)] outline-none"
           />
           <button
             type="button"
@@ -510,7 +522,7 @@ export function SettingsView({
 
       {/* Atualização do app */}
       <section className="toca-glass-elevated rounded-2xl p-6 space-y-4">
-        <h2 className="text-base font-semibold text-[#f5e6d3]">Atualização do aplicativo</h2>
+        <h2 className="text-base font-semibold text-[color:var(--toca-ink)]">Atualização do aplicativo</h2>
         <button
           type="button"
           disabled={isCheckingUpdate}
@@ -522,15 +534,15 @@ export function SettingsView({
               setIsCheckingUpdate(false);
             }
           }}
-          className="toca-glass-interactive inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium text-[#f5e6d3] whitespace-nowrap"
+          className="toca-glass-interactive inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium text-[color:var(--toca-ink)] whitespace-nowrap"
         >
           {isCheckingUpdate ? 'Verificando...' : 'Verificar atualização'}
         </button>
         {appUpdate && (
-          <div className="text-xs text-[#b8a391] space-y-1">
+          <div className="text-xs text-[color:var(--toca-muted)] space-y-1">
             <p>Versão disponível: {appUpdate.version}</p>
-            {appUpdate.url && (
-              <a href={appUpdate.url} target="_blank" rel="noreferrer" className="text-[#E8A33D] underline">
+            {appUpdate.url && /^https?:\/\//i.test(appUpdate.url) && (
+              <a href={appUpdate.url} target="_blank" rel="noreferrer" className="text-[color:var(--toca-accent)] underline">
                 Baixar atualização
               </a>
             )}

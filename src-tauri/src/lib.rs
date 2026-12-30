@@ -1,12 +1,13 @@
 pub mod commands;
 pub mod db;
+pub mod library;
 pub mod license;
 #[cfg(feature = "pro")]
 pub mod pro;
-pub mod library;
 pub mod probe;
 pub mod queue;
 pub mod runner;
+pub mod stems;
 pub mod updater;
 
 use rusqlite::Connection;
@@ -22,6 +23,7 @@ pub struct AppState {
     pub ytdlp: String,
     pub ffmpeg: String,
     pub qjs: String,
+    pub separator: String,
     pub download_dir: Arc<Mutex<String>>,
 }
 
@@ -30,11 +32,14 @@ impl Clone for AppState {
         Self {
             app: self.app.clone(),
             db: self.db.clone(),
-            queue: queue::Queue { semaphore: self.queue.semaphore.clone() },
+            queue: queue::Queue {
+                semaphore: self.queue.semaphore.clone(),
+            },
             pids: self.pids.clone(),
             ytdlp: self.ytdlp.clone(),
             ffmpeg: self.ffmpeg.clone(),
             qjs: self.qjs.clone(),
+            separator: self.separator.clone(),
             download_dir: self.download_dir.clone(),
         }
     }
@@ -84,7 +89,9 @@ pub fn run() {
             let download_dir = {
                 let v = db::get_setting(&conn, "download_dir").unwrap_or_default();
                 if v.is_empty() {
-                    library::default_download_dir().to_string_lossy().to_string()
+                    library::default_download_dir()
+                        .to_string_lossy()
+                        .to_string()
                 } else {
                     v
                 }
@@ -93,14 +100,60 @@ pub fn run() {
                 .unwrap_or_else(|| "3".into())
                 .parse()
                 .unwrap_or(3);
+            let ffmpeg_path = resolve_bin("ffmpeg");
+            let ffprobe_path = resolve_bin("ffprobe");
+            // yt-dlp needs ffprobe next to ffmpeg. If the sidecars lack it, build a
+            // small tools dir that links both so the bundled ffmpeg still works.
+            let ffmpeg = {
+                let fdir = std::path::Path::new(&ffmpeg_path).parent();
+                let has_ffprobe = fdir
+                    .map(|d| {
+                        d.join("ffprobe").exists()
+                            || d.join("ffprobe-x86_64-unknown-linux-gnu").exists()
+                    })
+                    .unwrap_or(false);
+                if has_ffprobe {
+                    ffmpeg_path
+                } else if std::path::Path::new(&ffprobe_path).is_file()
+                    && std::path::Path::new(&ffmpeg_path).is_file()
+                {
+                    let tools_dir = data_dir.join("tools");
+                    std::fs::create_dir_all(&tools_dir).ok();
+                    let dst_ffmpeg = tools_dir.join("ffmpeg");
+                    let dst_ffprobe = tools_dir.join("ffprobe");
+                    let _ = std::fs::remove_file(&dst_ffmpeg);
+                    let _ = std::fs::remove_file(&dst_ffprobe);
+                    #[cfg(unix)]
+                    {
+                        let _ = std::os::unix::fs::symlink(&ffmpeg_path, &dst_ffmpeg);
+                        let _ = std::os::unix::fs::symlink(&ffprobe_path, &dst_ffprobe);
+                    }
+                    #[cfg(not(unix))]
+                    {
+                        let _ = std::fs::copy(&ffmpeg_path, &dst_ffmpeg);
+                        let _ = std::fs::copy(&ffprobe_path, &dst_ffprobe);
+                    }
+                    tools_dir.to_string_lossy().to_string()
+                } else {
+                    ffmpeg_path
+                }
+            };
             let state = AppState {
                 app: handle.clone(),
                 db: Arc::new(Mutex::new(conn)),
                 queue: queue::Queue::new(maxc),
                 pids: Arc::new(Mutex::new(std::collections::HashMap::new())),
                 ytdlp: resolve_bin("yt-dlp"),
-                ffmpeg: resolve_bin("ffmpeg"),
+                ffmpeg,
                 qjs: resolve_bin("qjs"),
+                separator: {
+                    let d = resolve_bin("demucs");
+                    if std::path::Path::new(&d).exists() {
+                        d
+                    } else {
+                        resolve_bin("spleeter")
+                    }
+                },
                 download_dir: Arc::new(Mutex::new(download_dir)),
             };
             app.manage(state);
@@ -112,14 +165,27 @@ pub fn run() {
             commands::probe_cmd,
             commands::enqueue,
             commands::cancel_download,
+            commands::delete_download,
+            commands::clear_finished_downloads,
             commands::resume_download,
             commands::list_downloads,
             commands::update_ytdlp,
+            commands::check_ffmpeg,
+            commands::write_tags,
             license::get_license_status,
             license::activate_license,
             commands::check_app_update,
             commands::cloud_sync_push,
             commands::telemetry_track,
+            commands::list_stem_models,
+            commands::install_stem_model,
+            commands::remove_stem_model,
+            commands::separate_stems,
+            commands::stem_engine_status,
+            commands::stem_engine_disk_usage,
+            commands::stem_engine_install_venv,
+            commands::stem_engine_uninstall,
+            commands::stem_clear_cache,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

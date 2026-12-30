@@ -18,7 +18,7 @@ pub async fn cloud_sync_pull() -> Result<String, String> {
 /// Telemetry (opt-in). No-op unless consented.
 pub fn telemetry_track(_event: &str) {}
 
-/// Verify update signature (ed25519). Returns Ok(()) if valid.
+/// Verify update signature (ed25519). The public stub fails closed until the Pro overlay is applied.
 pub fn verify_update_signature(_bytes: &[u8], _signature: &str) -> Result<(), String> {
-    Ok(())
+    Err("Verificação de assinatura Pro indisponível neste build.".into())
 }

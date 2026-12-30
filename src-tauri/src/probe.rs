@@ -37,7 +37,7 @@ pub struct Probe {
 
 pub async fn probe(url: &str, ytdlp: &str) -> anyhow::Result<Probe> {
     let out = Command::new(ytdlp)
-        .args(["-J", "--flat-playlist", url])
+        .args(["-J", "--flat-playlist", "--", url])
         .output()
         .await?;
     if !out.status.success() {

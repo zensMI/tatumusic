@@ -28,6 +28,7 @@ export default defineConfig(() => ({
   ],
   test: {
     environment: "jsdom",
+    exclude: ["**/node_modules/**", "**/dist/**", "site/**"],
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

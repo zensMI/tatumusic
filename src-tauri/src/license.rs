@@ -57,6 +57,11 @@ pub async fn activate(key: String) -> LicenseStatus {
             let _ = std::fs::create_dir_all(parent);
         }
         let _ = std::fs::write(&path, serde_json::json!({ "key": key }).to_string());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        }
     }
     status
 }
@@ -95,12 +100,12 @@ fn validate_key(key: &str) -> LicenseStatus {
 
 #[cfg(feature = "pro")]
 fn urlencoding_simple(s: &str) -> String {
-    s.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c.to_string()
+    s.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.' || b == b'~' {
+                (b as char).to_string()
             } else {
-                format!("%{:02X}", c as u32)
+                format!("%{:02X}", b)
             }
         })
         .collect()
@@ -118,6 +123,23 @@ pub fn load_status() -> LicenseStatus {
 #[cfg(not(feature = "pro"))]
 pub async fn activate(_key: String) -> LicenseStatus {
     load_status()
+}
+
+#[cfg(feature = "pro")]
+pub fn load_license_key() -> Option<String> {
+    let path = license_path();
+    if !path.exists() {
+        return None;
+    }
+    let raw = std::fs::read_to_string(&path).ok()?;
+    serde_json::from_str::<serde_json::Value>(&raw)
+        .ok()
+        .and_then(|v| v.get("key").and_then(|k| k.as_str()).map(String::from))
+}
+
+#[cfg(not(feature = "pro"))]
+pub fn load_license_key() -> Option<String> {
+    None
 }
 
 #[tauri::command]

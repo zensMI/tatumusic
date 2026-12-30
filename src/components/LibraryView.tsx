@@ -6,6 +6,7 @@ import {
   List,
   Pause,
   Play,
+  Scissors,
   Search,
   Tag,
   Trash2,
@@ -31,6 +32,7 @@ interface LibraryViewProps {
   onEditTags: (item: LibraryItem) => void;
   onCopyPath: (path: string) => void;
   onRevealInFolder: (item: LibraryItem) => void;
+  onSeparateStems?: (item: LibraryItem) => void;
   onRemoveItem: (id: string) => void;
   onGoToDownload: () => void;
 }
@@ -52,6 +54,7 @@ export function LibraryView({
   onEditTags,
   onCopyPath,
   onRevealInFolder,
+  onSeparateStems,
   onRemoveItem,
   onGoToDownload,
 }: LibraryViewProps) {
@@ -76,21 +79,21 @@ export function LibraryView({
       <section className="toca-glass-elevated rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold text-[#f5e6d3]">
+            <h2 className="text-lg font-semibold text-[color:var(--toca-ink)]">
               Biblioteca local
             </h2>
-            <p className="mt-0.5 text-xs text-[#b8a391]">
-              <span className="font-mono tabular-nums text-[#f5e6d3]">
+            <p className="mt-0.5 text-xs text-[color:var(--toca-muted)]">
+              <span className="font-mono tabular-nums text-[color:var(--toca-ink)]">
                 {items.length}
               </span>{' '}
               {items.length === 1 ? 'arquivo' : 'arquivos'}
-              <span className="mx-1.5 text-[#6B4226]" aria-hidden="true">
+              <span className="mx-1.5 text-[color:var(--toca-subtle)]" aria-hidden="true">
                 ·
               </span>
-              <span className="font-mono tabular-nums text-[#E8A33D]">
+              <span className="font-mono tabular-nums text-[color:var(--toca-accent)]">
                 {formatFileSize(totalBytes)}
               </span>
-              <span className="mx-1.5 text-[#6B4226]" aria-hidden="true">
+              <span className="mx-1.5 text-[color:var(--toca-subtle)]" aria-hidden="true">
                 ·
               </span>
               <span className="font-mono">{outputDir}</span>
@@ -106,8 +109,8 @@ export function LibraryView({
                 aria-pressed={viewMode === 'list'}
                 className={`rounded-lg p-1.5 transition-colors ${
                   viewMode === 'list'
-                    ? 'bg-[#E8A33D]/20 text-[#E8A33D]'
-                    : 'text-[#b8a391] hover:text-[#f5e6d3]'
+                    ? 'bg-[var(--toca-accent)]/20 text-[color:var(--toca-accent)]'
+                    : 'text-[color:var(--toca-muted)] hover:text-[color:var(--toca-ink)]'
                 }`}
               >
                 <List className="h-4 w-4" />
@@ -119,8 +122,8 @@ export function LibraryView({
                 aria-pressed={viewMode === 'grid'}
                 className={`rounded-lg p-1.5 transition-colors ${
                   viewMode === 'grid'
-                    ? 'bg-[#E8A33D]/20 text-[#E8A33D]'
-                    : 'text-[#b8a391] hover:text-[#f5e6d3]'
+                    ? 'bg-[var(--toca-accent)]/20 text-[color:var(--toca-accent)]'
+                    : 'text-[color:var(--toca-muted)] hover:text-[color:var(--toca-ink)]'
                 }`}
               >
                 <LayoutGrid className="h-4 w-4" />
@@ -132,7 +135,7 @@ export function LibraryView({
         {/* Search, Filter & Sort Controls */}
         <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="toca-well flex flex-1 items-center gap-2.5 rounded-xl px-3.5 py-2">
-            <Search className="h-4 w-4 shrink-0 text-[#b8a391]" aria-hidden="true" />
+            <Search className="h-4 w-4 shrink-0 text-[color:var(--toca-muted)]" aria-hidden="true" />
             <label htmlFor="library-search" className="sr-only">
               Buscar na biblioteca por título, artista, álbum ou caminho
             </label>
@@ -142,7 +145,7 @@ export function LibraryView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por título, artista, álbum ou caminho do arquivo..."
-              className="w-full bg-transparent text-sm text-[#f5e6d3] placeholder:text-[#8c7767] outline-none"
+              className="w-full bg-transparent text-sm text-[color:var(--toca-ink)] placeholder:text-[color:var(--toca-subtle)] outline-none"
             />
           </div>
 
@@ -162,8 +165,8 @@ export function LibraryView({
                     aria-pressed={active}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                       active
-                        ? 'bg-[#E8A33D]/22 text-[#f5e6d3]'
-                        : 'text-[#b8a391] hover:text-[#f5e6d3]'
+                        ? 'bg-[var(--toca-accent)]/22 text-[color:var(--toca-ink)]'
+                        : 'text-[color:var(--toca-muted)] hover:text-[color:var(--toca-ink)]'
                     }`}
                   >
                     {tab.label}
@@ -179,18 +182,18 @@ export function LibraryView({
               id="library-sort"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as LibrarySortType)}
-              className="toca-well rounded-xl px-3 py-2 text-xs font-medium text-[#f5e6d3] outline-none"
+              className="toca-well rounded-xl px-3 py-2 text-xs font-medium text-[color:var(--toca-ink)] outline-none"
             >
-              <option value="recent" className="bg-[#1A1512]">
+              <option value="recent" className="bg-[var(--toca-header)]">
                 Mais recentes
               </option>
-              <option value="title" className="bg-[#1A1512]">
+              <option value="title" className="bg-[var(--toca-header)]">
                 Título (A–Z)
               </option>
-              <option value="artist" className="bg-[#1A1512]">
+              <option value="artist" className="bg-[var(--toca-header)]">
                 Artista (A–Z)
               </option>
-              <option value="size" className="bg-[#1A1512]">
+              <option value="size" className="bg-[var(--toca-header)]">
                 Maior tamanho
               </option>
             </select>
@@ -202,12 +205,12 @@ export function LibraryView({
       {filtered.length === 0 ? (
         <section className="toca-glass flex flex-col items-center justify-center rounded-2xl px-6 py-12 text-center">
           <TatuMascot mood="empty" size={82} title="Nenhum item encontrado" />
-          <h3 className="mt-4 text-base font-semibold text-[#f5e6d3]">
+          <h3 className="mt-4 text-base font-semibold text-[color:var(--toca-ink)]">
             {items.length === 0
               ? 'Sua biblioteca ainda está vazia'
               : 'Nenhum arquivo corresponde ao filtro'}
           </h3>
-          <p className="mt-1 max-w-sm text-sm text-[#b8a391]">
+          <p className="mt-1 max-w-sm text-sm text-[color:var(--toca-muted)]">
             {items.length === 0
               ? 'Os downloads concluídos com capa e tags embutidas ficam salvos e organizados aqui.'
               : 'Tente limpar a busca ou selecionar outra categoria de formato.'}
@@ -227,7 +230,7 @@ export function LibraryView({
                 setSearch('');
                 setFilterType('all');
               }}
-              className="toca-glass-interactive mt-5 rounded-xl px-4 py-2 text-xs font-medium text-[#E8A33D]"
+              className="toca-glass-interactive mt-5 rounded-xl px-4 py-2 text-xs font-medium text-[color:var(--toca-accent)]"
             >
               Limpar filtros
             </button>
@@ -244,7 +247,7 @@ export function LibraryView({
               <article
                 key={item.id}
                 className={`rounded-xl p-4 transition-all ${
-                  isCurrentTrack ? 'toca-glass-active' : 'toca-glass hover:border-[#E8A33D]/25'
+                  isCurrentTrack ? 'toca-glass-active' : 'toca-glass hover:border-[color:var(--toca-accent)]/25'
                 }`}
               >
                 <div className="flex flex-col gap-4 md:flex-row md:items-center">
@@ -263,39 +266,57 @@ export function LibraryView({
                             ? `Pausar ${item.title}`
                             : `Ouvir ${item.title}`
                         }
-                        className="absolute inset-0 flex items-center justify-center rounded-xl bg-[#1A1512]/55 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+                        className="absolute inset-0 flex items-center justify-center rounded-xl bg-[var(--toca-header)]/55 opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"
                       >
                         {isActivePlaying ? (
-                          <Pause className="h-5 w-5 text-[#E8A33D]" />
+                          <Pause className="h-5 w-5 text-[color:var(--toca-accent)]" />
                         ) : (
-                          <Play className="ml-0.5 h-5 w-5 text-[#E8A33D]" />
+                          <Play className="ml-0.5 h-5 w-5 text-[color:var(--toca-accent)]" />
                         )}
                       </button>
                     </div>
 
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-baseline gap-x-2">
-                        <h3 className="truncate text-sm font-semibold text-[#f5e6d3]">
+                        <h3
+                          className={`truncate text-sm font-semibold ${
+                            isCurrentTrack
+                              ? 'text-[color:var(--toca-on-dark)]'
+                              : 'text-[color:var(--toca-ink)]'
+                          }`}
+                        >
                           {item.title}
                         </h3>
-                        <span className="font-mono text-xs tabular-nums text-[#E8A33D]">
+                        <span
+                          className={`font-mono text-xs tabular-nums ${
+                            isCurrentTrack
+                              ? 'text-[color:var(--toca-gold-soft)]'
+                              : 'text-[color:var(--toca-accent-2)]'
+                          }`}
+                        >
                           {fmt.shortLabel}
                         </span>
                       </div>
 
-                      <p className="truncate text-xs text-[#c7b3a0]">
+                      <p
+                        className={`truncate text-xs ${
+                          isCurrentTrack
+                            ? 'text-[color:var(--toca-on-wine-muted)]'
+                            : 'text-[color:var(--toca-muted)]'
+                        }`}
+                      >
                         <span>{item.artist}</span>
-                        <span className="mx-1.5 text-[#6B4226]" aria-hidden="true">
+                        <span className="mx-1.5 opacity-60" aria-hidden="true">
                           ·
                         </span>
                         <span>{item.album}</span>
-                        <span className="mx-1.5 text-[#6B4226]" aria-hidden="true">
+                        <span className="mx-1.5 opacity-60" aria-hidden="true">
                           ·
                         </span>
                         <span className="font-mono tabular-nums">
                           {formatSeconds(item.durationSec)}
                         </span>
-                        <span className="mx-1.5 text-[#6B4226]" aria-hidden="true">
+                        <span className="mx-1.5 opacity-60" aria-hidden="true">
                           ·
                         </span>
                         <span className="font-mono tabular-nums">
@@ -304,7 +325,11 @@ export function LibraryView({
                       </p>
 
                       <p
-                        className="truncate font-mono text-[11px] text-[#9c8675]"
+                        className={`truncate font-mono text-[11px] ${
+                          isCurrentTrack
+                            ? 'text-[color:var(--toca-on-wine-muted)]'
+                            : 'text-[color:var(--toca-muted-2)]'
+                        }`}
                         title={item.filePath}
                       >
                         {item.filePath}
@@ -325,7 +350,7 @@ export function LibraryView({
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
                         isActivePlaying
                           ? 'toca-btn-amber font-semibold'
-                          : 'toca-glass-interactive text-[#f5e6d3]'
+                          : 'toca-glass-interactive text-[color:var(--toca-ink)]'
                       }`}
                     >
                       {isActivePlaying ? (
@@ -335,7 +360,7 @@ export function LibraryView({
                         </>
                       ) : (
                         <>
-                          <Play className="h-3.5 w-3.5 text-[#E8A33D]" />
+                          <Play className="h-3.5 w-3.5 text-[color:var(--toca-accent)]" />
                           Ouvir
                         </>
                       )}
@@ -345,9 +370,9 @@ export function LibraryView({
                       type="button"
                       onClick={() => onEditTags(item)}
                       aria-label={`Editar tags de ${item.title}`}
-                      className="toca-glass-interactive inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-[#f5e6d3] whitespace-nowrap"
+                      className="toca-glass-interactive inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-[color:var(--toca-ink)] whitespace-nowrap"
                     >
-                      <Tag className="h-3.5 w-3.5 text-[#E8A33D]" />
+                      <Tag className="h-3.5 w-3.5 text-[color:var(--toca-accent)]" />
                       Tags
                     </button>
 
@@ -356,7 +381,7 @@ export function LibraryView({
                       onClick={() => onCopyPath(item.filePath)}
                       aria-label={`Copiar caminho de ${item.title}`}
                       title="Copiar caminho do arquivo"
-                      className="toca-glass-interactive rounded-lg p-2 text-[#b8a391] hover:text-[#f5e6d3]"
+                      className="toca-glass-interactive rounded-lg p-2 text-[color:var(--toca-muted)] hover:text-[color:var(--toca-ink)]"
                     >
                       <Copy className="h-3.5 w-3.5" />
                     </button>
@@ -366,17 +391,29 @@ export function LibraryView({
                       onClick={() => onRevealInFolder(item)}
                       aria-label={`Abrir pasta de ${item.title}`}
                       title="Mostrar na pasta"
-                      className="toca-glass-interactive rounded-lg p-2 text-[#b8a391] hover:text-[#E8A33D]"
+                      className="toca-glass-interactive rounded-lg p-2 text-[color:var(--toca-muted)] hover:text-[color:var(--toca-accent)]"
                     >
                       <FolderOpen className="h-3.5 w-3.5" />
                     </button>
+
+                    {onSeparateStems && getFormatOption(item.formatId).kind === 'audio' && (
+                      <button
+                        type="button"
+                        onClick={() => onSeparateStems(item)}
+                        aria-label={`Separar stems de ${item.title}`}
+                        title="Separar stems (Pro)"
+                        className="toca-glass-interactive rounded-lg p-2 text-[color:var(--toca-muted)] hover:text-[color:var(--toca-accent)]"
+                      >
+                        <Scissors className="h-3.5 w-3.5" />
+                      </button>
+                    )}
 
                     <button
                       type="button"
                       onClick={() => onRemoveItem(item.id)}
                       aria-label={`Remover ${item.title} da biblioteca`}
                       title="Remover da biblioteca"
-                      className="toca-glass-interactive rounded-lg p-2 text-[#b8a391] hover:text-red-400"
+                      className="toca-glass-interactive rounded-lg p-2 text-[color:var(--toca-muted)] hover:text-red-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -399,7 +436,7 @@ export function LibraryView({
             return (
               <article
                 key={item.id}
-                className="toca-glass flex flex-col rounded-2xl p-4 transition-colors hover:border-[#E8A33D]/30"
+                className="toca-glass flex flex-col rounded-2xl p-4 transition-colors hover:border-[color:var(--toca-accent)]/30"
               >
                 <div className="relative">
                   <CoverArt
@@ -426,29 +463,29 @@ export function LibraryView({
                 </div>
 
                 <div className="mt-3.5 flex-1 space-y-1">
-                  <h3 className="truncate text-sm font-semibold text-[#f5e6d3]">
+                  <h3 className="truncate text-sm font-semibold text-[color:var(--toca-ink)]">
                     {item.title}
                   </h3>
-                  <p className="truncate text-xs text-[#c7b3a0]">
+                  <p className="truncate text-xs text-[color:var(--toca-muted)]">
                     {item.artist} · {item.album}
                   </p>
-                  <p className="font-mono text-[11px] tabular-nums text-[#E8A33D]">
+                  <p className="font-mono text-[11px] tabular-nums text-[color:var(--toca-accent-2)]">
                     {fmt.shortLabel} · {formatSeconds(item.durationSec)} ·{' '}
                     {formatFileSize(item.sizeBytes)}
                   </p>
                   <p
-                    className="truncate pt-1 font-mono text-[11px] text-[#9c8675]"
+                    className="truncate pt-1 font-mono text-[11px] text-[color:var(--toca-muted-2)]"
                     title={item.filePath}
                   >
                     {item.filePath}
                   </p>
                 </div>
 
-                <div className="mt-3.5 flex items-center justify-between border-t border-[#3a2e26] pt-3">
+                <div className="mt-3.5 flex items-center justify-between border-t border-[color:var(--toca-border)] pt-3">
                   <button
                     type="button"
                     onClick={() => onEditTags(item)}
-                    className="text-xs font-medium text-[#E8A33D] hover:underline"
+                    className="text-xs font-medium text-[color:var(--toca-accent)] hover:underline"
                   >
                     Editar tags
                   </button>
@@ -457,7 +494,7 @@ export function LibraryView({
                       type="button"
                       onClick={() => onRevealInFolder(item)}
                       aria-label={`Abrir pasta de ${item.title}`}
-                      className="rounded-lg p-1.5 text-[#b8a391] hover:bg-[#f5e6d3]/10 hover:text-[#f5e6d3]"
+                      className="rounded-lg p-1.5 text-[color:var(--toca-muted)] hover:bg-[var(--toca-ink)]/10 hover:text-[color:var(--toca-ink)]"
                     >
                       <FolderOpen className="h-3.5 w-3.5" />
                     </button>
@@ -465,7 +502,7 @@ export function LibraryView({
                       type="button"
                       onClick={() => onRemoveItem(item.id)}
                       aria-label={`Remover ${item.title} da biblioteca`}
-                      className="rounded-lg p-1.5 text-[#b8a391] hover:bg-red-500/10 hover:text-red-400"
+                      className="rounded-lg p-1.5 text-[color:var(--toca-muted)] hover:bg-red-500/10 hover:text-red-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

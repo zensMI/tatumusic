@@ -41,10 +41,10 @@ export function HistoryView({
     <div className="animate-toca-enter space-y-6 pb-20">
       <section className="toca-glass-elevated flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5">
         <div>
-          <h2 className="text-lg font-semibold text-[#f5e6d3]">
+          <h2 className="text-lg font-semibold text-[color:var(--toca-ink)]">
             Histórico e console yt-dlp
           </h2>
-          <p className="mt-0.5 text-xs text-[#b8a391]">
+          <p className="mt-0.5 text-xs text-[color:var(--toca-muted)]">
             Registros de execuções recentes, diagnósticos de erro e comandos CLI equivalentes do yt-dlp + ffmpeg.
           </p>
         </div>
@@ -65,8 +65,8 @@ export function HistoryView({
                 aria-pressed={statusFilter === tab.id}
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   statusFilter === tab.id
-                    ? 'bg-[#E8A33D]/22 text-[#f5e6d3]'
-                    : 'text-[#b8a391] hover:text-[#f5e6d3]'
+                    ? 'bg-[var(--toca-accent)]/22 text-[color:var(--toca-ink)]'
+                    : 'text-[color:var(--toca-muted)] hover:text-[color:var(--toca-ink)]'
                 }`}
               >
                 {tab.label}
@@ -78,7 +78,7 @@ export function HistoryView({
             <button
               type="button"
               onClick={onClearHistory}
-              className="toca-glass-interactive inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-[#b8a391] hover:text-red-300 whitespace-nowrap"
+              className="toca-glass-interactive inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-[color:var(--toca-muted)] hover:text-red-300 whitespace-nowrap"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Limpar histórico
@@ -90,10 +90,10 @@ export function HistoryView({
       {filtered.length === 0 ? (
         <section className="toca-glass flex flex-col items-center rounded-2xl px-6 py-12 text-center">
           <TatuMascot mood="empty" size={76} title="Histórico vazio" />
-          <p className="mt-3 text-sm font-semibold text-[#f5e6d3]">
+          <p className="mt-3 text-sm font-semibold text-[color:var(--toca-ink)]">
             Nenhum registro encontrado
           </p>
-          <p className="mt-1 text-xs text-[#9c8675]">
+          <p className="mt-1 text-xs text-[color:var(--toca-muted-2)]">
             Downloads concluídos e falhas aparecerão aqui com o comando completo executado.
           </p>
         </section>
@@ -120,24 +120,24 @@ export function HistoryView({
                       ) : (
                         <XCircle className="h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
                       )}
-                      <h3 className="truncate text-sm font-semibold text-[#f5e6d3]">
+                      <h3 className="truncate text-sm font-semibold text-[color:var(--toca-ink)]">
                         {entry.title}
                       </h3>
                     </div>
 
-                    <p className="truncate text-xs text-[#c7b3a0]">
+                    <p className="truncate text-xs text-[color:var(--toca-muted)]">
                       <span>{entry.artist}</span>
-                      <span className="mx-1.5 text-[#6B4226]" aria-hidden="true">
+                      <span className="mx-1.5 text-[color:var(--toca-subtle)]" aria-hidden="true">
                         ·
                       </span>
-                      <span className="font-mono text-[#E8A33D]">{fmt.shortLabel}</span>
-                      <span className="mx-1.5 text-[#6B4226]" aria-hidden="true">
+                      <span className="font-mono text-[color:var(--toca-accent-2)]">{fmt.shortLabel}</span>
+                      <span className="mx-1.5 text-[color:var(--toca-subtle)]" aria-hidden="true">
                         ·
                       </span>
                       <span className="font-mono tabular-nums">{entry.timestamp}</span>
                       {entry.sizeBytes > 0 && (
                         <>
-                          <span className="mx-1.5 text-[#6B4226]" aria-hidden="true">
+                          <span className="mx-1.5 text-[color:var(--toca-subtle)]" aria-hidden="true">
                             ·
                           </span>
                           <span className="font-mono tabular-nums">
@@ -150,7 +150,7 @@ export function HistoryView({
                     {entry.errorReason ? (
                       <p className="text-xs text-red-300">{entry.errorReason}</p>
                     ) : (
-                      <p className="truncate font-mono text-[11px] text-[#9c8675]">
+                      <p className="truncate font-mono text-[11px] text-[color:var(--toca-muted-2)]">
                         {entry.filePath}
                       </p>
                     )}
@@ -160,7 +160,7 @@ export function HistoryView({
                     <button
                       type="button"
                       onClick={() => onRedownload(entry.url)}
-                      className="toca-glass-interactive inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-[#E8A33D] whitespace-nowrap"
+                      className="toca-glass-interactive inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-[color:var(--toca-accent)] whitespace-nowrap"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       Rebaixar
@@ -169,7 +169,7 @@ export function HistoryView({
                       type="button"
                       aria-expanded={isExpanded}
                       onClick={() => setExpandedId(isExpanded ? null : entry.id)}
-                      className="toca-glass-interactive inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-[#c7b3a0] whitespace-nowrap"
+                      className="toca-glass-interactive inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-[color:var(--toca-muted)] whitespace-nowrap"
                     >
                       <Terminal className="h-3.5 w-3.5" />
                       CLI
@@ -183,21 +183,21 @@ export function HistoryView({
                 </div>
 
                 {isExpanded && (
-                  <div className="toca-well mt-3.5 rounded-xl p-3.5">
+                  <div className="toca-cli-box mt-3.5 rounded-xl p-3.5">
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium text-[#b8a391]">
+                      <span className="text-[11px] font-medium text-slate-300">
                         Comando executado (yt-dlp + ffmpeg)
                       </span>
                       <button
                         type="button"
                         onClick={() => onCopyCommand(entry.cliCommand)}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#E8A33D] hover:underline"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[color:var(--toca-gold)] hover:underline"
                       >
                         <Copy className="h-3 w-3" />
                         Copiar comando
                       </button>
                     </div>
-                    <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-[#e6d5c3]">
+                    <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-[#e2e8f0]">
                       <code>{entry.cliCommand}</code>
                     </pre>
                   </div>

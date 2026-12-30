@@ -1,96 +1,111 @@
-// Lightweight Web Audio API warm acoustic chord previewer for Library playback
+import { convertFileSrc } from '@tauri-apps/api/core';
+
+// Real offline playback for downloaded files via an HTMLAudioElement.
 class TatuAudioEngine {
-  private ctx: AudioContext | null = null;
-  private masterGain: GainNode | null = null;
-  private stepTimer: number | null = null;
-  private isPlaying = false;
-  private baseFreq = 220;
-  private step = 0;
-  private volume = 0.35;
+  private audio: HTMLAudioElement | null = null;
+  private currentUrl = '';
+  private volume = 0.45;
+  private endedHandler: (() => void) | null = null;
 
-  private ensureContext(): AudioContext | null {
-    if (typeof window === 'undefined') return null;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!this.ctx) {
-      this.ctx = new AudioCtx();
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.volume * 0.22;
-      this.masterGain.connect(this.ctx.destination);
+  private ensureAudio(): HTMLAudioElement {
+    if (!this.audio) {
+      this.audio = new Audio();
+      this.audio.preload = 'metadata';
+      this.audio.addEventListener('ended', () => {
+        if (this.endedHandler) this.endedHandler();
+      });
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
-    return this.ctx;
+    return this.audio;
   }
 
-  private playWarmChord(rootHz: number) {
-    const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
-
-    const now = ctx.currentTime;
-    // Warm maj7 / add9 acoustic progression
-    const ratios = [1, 1.25, 1.5, 1.875];
-    ratios.forEach((ratio, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-
-      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(rootHz * ratio, now);
-
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(1150, now);
-
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.18 / (idx + 1), now + 0.08);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.masterGain!);
-
-      osc.start(now + idx * 0.035);
-      osc.stop(now + 1.55);
-    });
+  private toUrl(path: string): string {
+    if (!path) return '';
+    if (/^(https?:|asset:|data:|blob:)/i.test(path)) return path;
+    try {
+      return convertFileSrc(path);
+    } catch {
+      return path;
+    }
   }
 
-  start(seedPitch = 220) {
-    this.stop();
-    this.baseFreq = seedPitch;
-    this.isPlaying = true;
-    this.step = 0;
+  private async playCurrent(): Promise<boolean> {
+    const a = this.ensureAudio();
+    try {
+      await a.play();
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
-    const progression = [1, 0.8909, 1.1225, 0.7492];
-    const trigger = () => {
-      if (!this.isPlaying) return;
-      const mult = progression[this.step % progression.length];
-      this.playWarmChord(this.baseFreq * mult);
-      this.step += 1;
-    };
+  /** Load a local file (or URL) and play from the given second. */
+  async playFile(path: string, startSec = 0): Promise<boolean> {
+    const a = this.ensureAudio();
+    const url = this.toUrl(path);
+    if (this.currentUrl !== url) {
+      this.currentUrl = url;
+      a.src = url;
+      a.load();
+    }
+    a.volume = this.volume;
+    if (startSec > 0 && Number.isFinite(startSec)) {
+      try {
+        a.currentTime = startSec;
+      } catch {
+        // metadata may not be ready yet
+      }
+    }
+    return this.playCurrent();
+  }
 
-    trigger();
-    this.stepTimer = window.setInterval(trigger, 1600);
+  async resume(): Promise<boolean> {
+    return this.playCurrent();
   }
 
   pause() {
-    this.isPlaying = false;
-    if (this.stepTimer !== null) {
-      window.clearInterval(this.stepTimer);
-      this.stepTimer = null;
-    }
+    this.audio?.pause();
   }
 
   stop() {
-    this.pause();
-    this.step = 0;
+    if (this.audio) {
+      this.audio.pause();
+      try {
+        this.audio.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  seek(sec: number) {
+    if (!this.audio) return;
+    try {
+      this.audio.currentTime = Math.max(0, sec);
+    } catch {
+      // ignore
+    }
   }
 
   setVolume(nextVol: number) {
     this.volume = Math.max(0, Math.min(1, nextVol));
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.volume * 0.22, this.ctx.currentTime, 0.05);
-    }
+    if (this.audio) this.audio.volume = this.volume;
+  }
+
+  getCurrentTime(): number {
+    return this.audio?.currentTime ?? 0;
+  }
+
+  getDuration(): number {
+    const d = this.audio?.duration ?? 0;
+    return Number.isFinite(d) && d > 0 ? d : 0;
+  }
+
+  isPlaying(): boolean {
+    return this.audio ? !this.audio.paused && !this.audio.ended : false;
+  }
+
+  onEnded(handler: (() => void) | null) {
+    this.endedHandler = handler;
   }
 }
 

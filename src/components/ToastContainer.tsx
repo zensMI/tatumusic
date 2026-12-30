@@ -26,7 +26,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
             ? 'text-emerald-400'
             : toast.tone === 'danger'
               ? 'text-red-400'
-              : 'text-[#E8A33D]';
+              : 'text-[color:var(--toca-accent)]';
 
         return (
           <div
@@ -35,16 +35,16 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
           >
             <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconClass}`} aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-[#f5e6d3]">{toast.title}</p>
+              <p className="text-sm font-medium text-[color:var(--toca-ink)]">{toast.title}</p>
               {toast.description && (
-                <p className="mt-0.5 text-xs text-[#b8a391]">{toast.description}</p>
+                <p className="mt-0.5 text-xs text-[color:var(--toca-muted)]">{toast.description}</p>
               )}
             </div>
             <button
               type="button"
               onClick={() => onDismiss(toast.id)}
               aria-label="Fechar notificação"
-              className="rounded-lg p-1 text-[#b8a391] transition-colors hover:bg-[#f5e6d3]/10 hover:text-[#f5e6d3]"
+              className="rounded-lg p-1 text-[color:var(--toca-muted)] transition-colors hover:bg-[var(--toca-ink)]/10 hover:text-[color:var(--toca-ink)]"
             >
               <X className="h-3.5 w-3.5" />
             </button>

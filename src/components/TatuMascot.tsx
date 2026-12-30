@@ -123,13 +123,13 @@ function getMoodCenterGlyphSvg(mood: MascotMood): string {
 
 function getMoodAccentSvg(mood: MascotMood): string {
   if (mood === 'downloading') {
-    return `<path d="M 24 68 C 19 80 18 94 21 106" stroke="#E8A33D" stroke-width="3.4" stroke-linecap="round" fill="none" /><path d="M 15 76 C 12 85 12 95 14 103" stroke="#C97B35" stroke-width="2.8" stroke-linecap="round" fill="none" />`;
+    return `<path d="M 24 68 C 19 80 18 94 21 106" stroke="#9e540e" stroke-width="3.4" stroke-linecap="round" fill="none" /><path d="M 15 76 C 12 85 12 95 14 103" stroke="#C97B35" stroke-width="2.8" stroke-linecap="round" fill="none" />`;
   }
   if (mood === 'listening') {
-    return `<path d="M 164 42 V 28 L 178 24 V 38" stroke="#E8A33D" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none" /><circle cx="160.5" cy="42.5" r="3.8" fill="#E8A33D" /><circle cx="174.5" cy="38.5" r="3.8" fill="#E8A33D" />`;
+    return `<path d="M 164 42 V 28 L 178 24 V 38" stroke="#9e540e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none" /><circle cx="160.5" cy="42.5" r="3.8" fill="#9e540e" /><circle cx="174.5" cy="38.5" r="3.8" fill="#9e540e" />`;
   }
   if (mood === 'updating') {
-    return `<circle cx="98" cy="100" r="82" stroke="#E8A33D" stroke-width="3" stroke-dasharray="14 12" stroke-linecap="round" fill="none" />`;
+    return `<circle cx="98" cy="100" r="82" stroke="#9e540e" stroke-width="3" stroke-dasharray="14 12" stroke-linecap="round" fill="none" />`;
   }
   return '';
 }
@@ -191,7 +191,7 @@ export function TatuMascot({
           cx={CX}
           cy={CY}
           r={82}
-          stroke="#E8A33D"
+          stroke="#9e540e"
           strokeWidth={3}
           strokeDasharray="14 12"
           strokeLinecap="round"
@@ -203,7 +203,7 @@ export function TatuMascot({
         <g className="animate-toca-wave">
           <path
             d="M 24 68 C 19 80 18 94 21 106"
-            stroke="#E8A33D"
+            stroke="#9e540e"
             strokeWidth={3.4}
             strokeLinecap="round"
           />
@@ -220,13 +220,13 @@ export function TatuMascot({
         <g className="animate-toca-wave">
           <path
             d="M 164 42 V 28 L 178 24 V 38"
-            stroke="#E8A33D"
+            stroke="#9e540e"
             strokeWidth={3.2}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <circle cx={160.5} cy={42.5} r={3.8} fill="#E8A33D" />
-          <circle cx={174.5} cy={38.5} r={3.8} fill="#E8A33D" />
+          <circle cx={160.5} cy={42.5} r={3.8} fill="#9e540e" />
+          <circle cx={174.5} cy={38.5} r={3.8} fill="#9e540e" />
         </g>
       )}
 

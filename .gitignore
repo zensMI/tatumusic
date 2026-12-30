@@ -33,3 +33,9 @@ dist-release/
 .env.local
 
 OPEN_CORE.md
+site/
+
+# Ferramentas locais de agentes
+.agents/
+.claude/
+skills-lock.json

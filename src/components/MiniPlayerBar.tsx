@@ -7,6 +7,7 @@ interface MiniPlayerBarProps {
   track: LibraryItem | null;
   isPlaying: boolean;
   elapsedSec: number;
+  durationSec?: number;
   volume: number;
   onTogglePlay: () => void;
   onSeek: (sec: number) => void;
@@ -18,6 +19,7 @@ export function MiniPlayerBar({
   track,
   isPlaying,
   elapsedSec,
+  durationSec,
   volume,
   onTogglePlay,
   onSeek,
@@ -27,7 +29,8 @@ export function MiniPlayerBar({
   if (!track) return null;
 
   const fmt = getFormatOption(track.formatId);
-  const pct = track.durationSec > 0 ? Math.min(100, (elapsedSec / track.durationSec) * 100) : 0;
+  const totalDuration = durationSec && durationSec > 0 ? durationSec : track.durationSec;
+  const pct = totalDuration > 0 ? Math.min(100, (elapsedSec / totalDuration) * 100) : 0;
 
   return (
     <div
@@ -40,8 +43,8 @@ export function MiniPlayerBar({
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <CoverArt src={track.coverUrl} alt={track.title} className="h-10 w-10 shrink-0 sm:h-11 sm:w-11" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-[#f5e6d3]">{track.title}</p>
-            <p className="truncate text-xs text-[#b8a391]">
+            <p className="truncate text-sm font-semibold text-[color:var(--toca-ink)]">{track.title}</p>
+            <p className="truncate text-xs text-[color:var(--toca-muted)]">
               {track.artist} <span aria-hidden="true">·</span> {fmt.shortLabel}
             </p>
           </div>
@@ -60,7 +63,7 @@ export function MiniPlayerBar({
             type="button"
             onClick={onClose}
             aria-label="Fechar reprodutor"
-            className="rounded-lg p-1.5 text-[#b8a391] transition-colors hover:bg-[#f5e6d3]/10 hover:text-[#f5e6d3]"
+            className="rounded-lg p-1.5 text-[color:var(--toca-muted)] transition-colors hover:bg-[var(--toca-ink)]/10 hover:text-[color:var(--toca-ink)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -78,7 +81,7 @@ export function MiniPlayerBar({
           {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
         </button>
 
-        <span className="font-mono text-xs tabular-nums text-[#b8a391]">
+        <span className="font-mono text-xs tabular-nums text-[color:var(--toca-muted)]">
           {formatSeconds(elapsedSec)}
         </span>
 
@@ -87,8 +90,8 @@ export function MiniPlayerBar({
             type="range"
             aria-label="Posição da reprodução"
             min={0}
-            max={track.durationSec}
-            value={Math.min(elapsedSec, track.durationSec)}
+            max={totalDuration || 0}
+            value={Math.min(elapsedSec, totalDuration || 0)}
             onChange={(e) => onSeek(Number(e.target.value))}
             className="toca-range w-full"
             style={{
@@ -98,14 +101,14 @@ export function MiniPlayerBar({
           />
         </div>
 
-        <span className="font-mono text-xs tabular-nums text-[#b8a391]">
-          {formatSeconds(track.durationSec)}
+        <span className="font-mono text-xs tabular-nums text-[color:var(--toca-muted)]">
+          {formatSeconds(totalDuration)}
         </span>
       </div>
 
       {/* Volume + Desktop Close */}
       <div className="hidden items-center gap-2 lg:flex">
-        <Volume2 className="h-4 w-4 text-[#b8a391]" aria-hidden="true" />
+        <Volume2 className="h-4 w-4 text-[color:var(--toca-muted)]" aria-hidden="true" />
         <input
           type="range"
           aria-label="Volume do reprodutor"
@@ -122,7 +125,7 @@ export function MiniPlayerBar({
         type="button"
         onClick={onClose}
         aria-label="Fechar reprodutor"
-        className="hidden rounded-lg p-1.5 text-[#b8a391] transition-colors hover:bg-[#f5e6d3]/10 hover:text-[#f5e6d3] sm:inline-flex"
+        className="hidden rounded-lg p-1.5 text-[color:var(--toca-muted)] transition-colors hover:bg-[var(--toca-ink)]/10 hover:text-[color:var(--toca-ink)] sm:inline-flex"
       >
         <X className="h-4 w-4" />
       </button>

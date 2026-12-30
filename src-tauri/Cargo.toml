@@ -14,7 +14,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
@@ -32,6 +32,13 @@ uuid = { version = "1", features = ["v4"] }
 dirs = "5"
 ed25519-dalek = { version = "2", optional = true }
 base64 = { version = "0.22", optional = true }
+ort = "2.0.0-rc.15"
+sha2 = "0.10"
+reqwest = { version = "0.12", features = ["json", "stream", "blocking", "multipart"] }
+futures-util = "0.3"
+tokio-util = { version = "0.7", features = ["io"] }
+rustfft = "6.4"
+hound = "3.5"
 
 [features]
 default = []

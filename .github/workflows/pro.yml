@@ -16,7 +16,7 @@ on:
 jobs:
   pro-build:
     runs-on: ubuntu-latest
-    if: github.repository != 'tatumusic/tatumusic'
+    if: github.repository != 'zensMI/tatumusic'
     env:
       TATUMUSIC_EDITION: ${{ inputs.edition }}
       TATUMUSIC_LICENSE_SERVER: ${{ secrets.TATUMUSIC_LICENSE_SERVER }}

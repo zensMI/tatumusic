@@ -25,7 +25,7 @@ describe("useQueue", () => {
   });
 
   it("updates progress", () => {
-    useQueue.getState().updateProgress({ id: "1", percent: "50%", speed: "1MB/s", eta: "1s" });
-    expect(useQueue.getState().progress["1"].percent).toBe("50%");
+    useQueue.getState().updateProgress({ id: "1", percent: 50, speed: 1048576, eta: 1, downloaded_bytes: 0, total_bytes: 0 });
+    expect(useQueue.getState().progress["1"].percent).toBe(50);
   });
 });
