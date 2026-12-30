@@ -26,6 +26,10 @@ export interface Settings {
   default_preset: string;
   cookies_browser: string;
   filename_template: string;
+  path_template: string;
+  embed_thumbnail: boolean;
+  embed_metadata: boolean;
+  normalize_audio: boolean;
   watch_clipboard: boolean;
   telemetry_opt_in: boolean;
 }
@@ -78,8 +82,8 @@ export const api = {
   getSettings: () => invoke<Settings>("get_settings"),
   setSetting: (key: string, value: string) => invoke<void>("set_setting", { key, value }),
   probe: (url: string) => invoke<Probe>("probe_cmd", { url }),
-  enqueue: (url: string, preset: string, title?: string, artist?: string, album?: string, thumbnail?: string, playlistItems?: string, section?: string, sponsorblock?: boolean) =>
-    invoke<string>("enqueue", { url, preset, title, artist, album, thumbnail, playlist_items: playlistItems, section, sponsorblock }),
+  enqueue: (url: string, preset: string, title?: string, artist?: string, album?: string, thumbnail?: string, playlistItems?: string, section?: string, sponsorblock?: boolean, sponsorblockCategories?: string[]) =>
+    invoke<string>("enqueue", { url, preset, title, artist, album, thumbnail, playlist_items: playlistItems, section, sponsorblock, sponsorblock_categories: sponsorblockCategories }),
   cancel: (id: string) => invoke<void>("cancel_download", { id }),
   deleteDownload: (id: string) => invoke<void>("delete_download", { id }),
   clearFinishedDownloads: () => invoke<void>("clear_finished_downloads"),

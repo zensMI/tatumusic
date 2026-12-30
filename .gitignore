@@ -25,12 +25,17 @@ dist-ssr
 
 # Secrets & local packaging artifacts
 license-server/keys.json
+keys.json
+*.b64
+*.pem
+.env
+.env.local
+.env.*
+!.env.example
 .flatpak-builder/
 packaging/flatpak/staging/
 *.flatpak
 dist-release/
-.env
-.env.local
 
 OPEN_CORE.md
 site/
@@ -39,3 +44,7 @@ site/
 .agents/
 .claude/
 skills-lock.json
+
+# Python cache
+__pycache__/
+*.pyc

@@ -30,8 +30,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4"] }
 dirs = "5"
-ed25519-dalek = { version = "2", optional = true }
-base64 = { version = "0.22", optional = true }
+ed25519-dalek = "2"
+base64 = "0.22"
 ort = "2.0.0-rc.15"
 sha2 = "0.10"
 reqwest = { version = "0.12", features = ["json", "stream", "blocking", "multipart"] }
@@ -42,7 +42,7 @@ hound = "3.5"
 
 [features]
 default = []
-pro = ["dep:ed25519-dalek", "dep:base64"]
+pro = []
 
 [profile.release]
 codegen-units = 1

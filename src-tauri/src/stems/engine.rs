@@ -144,15 +144,16 @@ impl EngineManager {
         });
 
         let venv_python = Self::python_bin_in_venv(&venv_dir);
+        // Pin demucs to avoid pulling an unreviewed version from PyPI.
         let pip_status = Command::new(&venv_python)
             .args([
                 "-m",
                 "pip",
                 "install",
                 "--quiet",
-                "--upgrade",
-                "pip",
-                "demucs",
+                "--no-input",
+                "--disable-pip-version-check",
+                "demucs==4.0.1",
             ])
             .status()
             .map_err(|e| format!("Falha ao instalar demucs no .venv: {}", e))?;

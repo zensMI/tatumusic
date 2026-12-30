@@ -2,7 +2,7 @@
 
 App desktop para baixar música e vídeo, guardar na Biblioteca local, tocar offline e registrar o Histórico. Usa Tauri 2, Rust, React, Vite, Tailwind CSS, `yt-dlp`, `ffmpeg` e QuickJS (`qjs`).
 
-O projeto é open-core: o núcleo (Core) fica neste repositório (Apache-2.0). Recursos Pro ficam no repositório privado `pacote Pro privado` e são aplicados com `--features pro`.
+O projeto é open-core: o núcleo (Core) fica neste repositório (Apache-2.0). Recursos Pro ficam em um pacote privado separado e são aplicados com `--features pro`.
 
 ## Recursos (Core)
 
@@ -41,7 +41,7 @@ GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 pnpm ta
 
 ```bash
 pnpm build        # TypeScript + Vite
-pnpm test         # Vitest (5 testes)
+pnpm test         # Vitest (6 testes)
 cd src-tauri
 cargo check
 cargo test --lib  # testes unitários Rust
@@ -67,14 +67,23 @@ TatuMusic/
     src/bin/tatu.rs    CLI `tatu "URL" [preset]`
   license-server/      servidor local de validação de licenças (dev)
   packaging/           Flatpak e build do motor de stems
-  docs/                revisão de código e auditoria de segurança
+  docs/                resumo de segurança
 ```
 
 ## Documentação
 
-- [Revisão de código e auditoria de segurança](docs/SECURITY.md)
+- [Resumo de segurança](docs/SECURITY.md)
 - [Servidor local de licenças](license-server/README.md)
 - [Componentes de terceiros](THIRD_PARTY.md)
+
+## Segurança e limitações
+
+- CSP ativa em `tauri.conf.json`; o player interno só recebe arquivos de `~/Música`, `~/Music`, `~/Downloads` e `~/Audio`.
+- `TATUMUSIC_UPDATE_PUBKEY` é obrigatória para verificar o manifesto de atualização; sem ela, a verificação falha fechada. A assinatura cobre `version + "\n" + url`.
+- `update_ytdlp` confere o SHA-256 publicado no release do yt-dlp antes de substituir o binário.
+- O motor de stems instala `demucs==4.0.1` em um venv isolado.
+- O servidor local de licenças aceita só `POST /validate` com JSON e é apenas para desenvolvimento.
+- Nunca commite `license-server/keys.json`, arquivos `.env`, `*.b64`, tokens ou credenciais locais.
 
 ## Licença
 

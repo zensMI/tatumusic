@@ -31,6 +31,14 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
             value TEXT NOT NULL
         );",
     )?;
+    // migrations for existing databases
+    for stmt in [
+        "ALTER TABLE downloads ADD COLUMN playlist_items TEXT",
+        "ALTER TABLE downloads ADD COLUMN section TEXT",
+        "ALTER TABLE downloads ADD COLUMN sponsorblock TEXT",
+    ] {
+        let _ = conn.execute(stmt, []);
+    }
     // defaults
     let defaults = [
         ("download_dir", ""),
@@ -38,7 +46,12 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
         ("default_preset", "mp3"),
         ("cookies_browser", ""),
         ("filename_template", "%(artist,uploader|Desconhecido)s/%(album,playlist_title|Singles)s/%(track_number,playlist_index&%02d - |)s%(title)s.%(ext)s"),
+        ("path_template", "artist-album-title"),
+        ("embed_thumbnail", "true"),
+        ("embed_metadata", "true"),
+        ("normalize_audio", "false"),
         ("watch_clipboard", "false"),
+        ("telemetry_opt_in", "false"),
     ];
     for (k, v) in defaults {
         conn.execute(
@@ -79,6 +92,31 @@ mod tests {
         let conn = open(&path).unwrap();
         assert_eq!(get_setting(&conn, "max_concurrent").as_deref(), Some("3"));
         assert_eq!(get_setting(&conn, "default_preset").as_deref(), Some("mp3"));
+        assert_eq!(
+            get_setting(&conn, "path_template").as_deref(),
+            Some("artist-album-title")
+        );
+        assert_eq!(
+            get_setting(&conn, "embed_thumbnail").as_deref(),
+            Some("true")
+        );
+        assert_eq!(
+            get_setting(&conn, "normalize_audio").as_deref(),
+            Some("false")
+        );
+        for col in ["playlist_items", "section", "sponsorblock"] {
+            let count: i64 = conn
+                .query_row(
+                    &format!(
+                        "SELECT COUNT(*) FROM pragma_table_info('downloads') WHERE name='{}'",
+                        col
+                    ),
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(count, 1, "missing migration column {col}");
+        }
         set_setting(&conn, "max_concurrent", "5").unwrap();
         assert_eq!(get_setting(&conn, "max_concurrent").as_deref(), Some("5"));
         let _ = std::fs::remove_dir_all(&dir);

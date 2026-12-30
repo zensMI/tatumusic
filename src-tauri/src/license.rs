@@ -10,7 +10,7 @@ pub struct LicenseStatus {
 #[cfg(feature = "pro")]
 fn server_url() -> String {
     option_env!("TATUMUSIC_LICENSE_SERVER")
-        .unwrap_or("https://license.tatumusic.app")
+        .unwrap_or("https://tatumusic-license.enscure.dev")
         .to_string()
 }
 
@@ -68,21 +68,48 @@ pub async fn activate(key: String) -> LicenseStatus {
 
 #[cfg(feature = "pro")]
 fn validate_key(key: &str) -> LicenseStatus {
-    let url = format!("{}/validate?key={}", server_url(), urlencoding_simple(key));
-    let out = std::process::Command::new("curl")
-        .args(["-s", "-m", "10", &url])
-        .output();
+    let endpoint = format!("{}/validate", server_url().trim_end_matches('/'));
+    let parsed = match reqwest::Url::parse(&endpoint) {
+        Ok(u) if matches!(u.scheme(), "http" | "https") => u,
+        _ => {
+            return LicenseStatus {
+                valid: false,
+                edition: "core".into(),
+                message: "Servidor de licença inválido. Modo Core.".into(),
+            }
+        }
+    };
+    let client = match reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => {
+            return LicenseStatus {
+                valid: false,
+                edition: "core".into(),
+                message: "Servidor de licença indisponível. Modo Core.".into(),
+            }
+        }
+    };
+    let out = client
+        .post(parsed)
+        .header("Accept", "application/json")
+        .json(&serde_json::json!({ "key": key }))
+        .send();
     match out {
-        Ok(o) if o.status.success() => {
-            let text = String::from_utf8_lossy(&o.stdout);
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
-                if v.get("valid").and_then(|b| b.as_bool()).unwrap_or(false) {
-                    return LicenseStatus {
-                        valid: true,
-                        edition: "pro".into(),
-                        message: "Licença Pro ativa.".into(),
-                    };
-                }
+        Ok(resp) if resp.status().is_success() => {
+            let valid = resp
+                .json::<serde_json::Value>()
+                .ok()
+                .and_then(|v| v.get("valid").and_then(|b| b.as_bool()))
+                .unwrap_or(false);
+            if valid {
+                return LicenseStatus {
+                    valid: true,
+                    edition: "pro".into(),
+                    message: "Licença Pro ativa.".into(),
+                };
             }
             LicenseStatus {
                 valid: false,
@@ -90,25 +117,17 @@ fn validate_key(key: &str) -> LicenseStatus {
                 message: "Licença rejeitada pelo servidor. Modo Core.".into(),
             }
         }
-        _ => LicenseStatus {
+        Ok(_) => LicenseStatus {
+            valid: false,
+            edition: "core".into(),
+            message: "Licença rejeitada pelo servidor. Modo Core.".into(),
+        },
+        Err(_) => LicenseStatus {
             valid: false,
             edition: "core".into(),
             message: "Servidor de licença indisponível. Modo Core.".into(),
         },
     }
-}
-
-#[cfg(feature = "pro")]
-fn urlencoding_simple(s: &str) -> String {
-    s.bytes()
-        .map(|b| {
-            if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.' || b == b'~' {
-                (b as char).to_string()
-            } else {
-                format!("%{:02X}", b)
-            }
-        })
-        .collect()
 }
 
 #[cfg(not(feature = "pro"))]

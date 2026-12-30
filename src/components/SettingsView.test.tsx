@@ -92,6 +92,24 @@ describe('SettingsView', () => {
     expect(props.onActivateLicense).toHaveBeenCalledWith('TM-TEST-1234');
   });
 
+  it('sends path template and post-processing changes to the backend handler', async () => {
+    const props = renderSettings();
+    const templateBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Artista - Título')
+    )!;
+    await act(async () => {
+      templateBtn.click();
+    });
+    expect(props.onUpdateSettings).toHaveBeenCalledWith({ pathTemplate: 'artist-title' });
+
+    const normalizeSwitch = container.querySelector('button[aria-label="Normalizar volume (EBU R128 / -14 LUFS)"]') as HTMLButtonElement;
+    expect(normalizeSwitch).not.toBeNull();
+    await act(async () => {
+      normalizeSwitch.click();
+    });
+    expect(props.onUpdateSettings).toHaveBeenCalledWith({ normalizeAudio: true });
+  });
+
   it('shows available app update and triggers check button', async () => {
     const props = renderSettings({
       appUpdate: {

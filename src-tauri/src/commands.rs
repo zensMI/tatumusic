@@ -12,6 +12,10 @@ pub struct Settings {
     pub default_preset: String,
     pub cookies_browser: String,
     pub filename_template: String,
+    pub path_template: String,
+    pub embed_thumbnail: bool,
+    pub embed_metadata: bool,
+    pub normalize_audio: bool,
     pub watch_clipboard: bool,
     pub telemetry_opt_in: bool,
 }
@@ -29,7 +33,10 @@ fn read_settings(conn: &rusqlite::Connection) -> Settings {
                 v
             }
         },
-        max_concurrent: get("max_concurrent").parse().unwrap_or(3),
+        max_concurrent: get("max_concurrent")
+            .parse::<i64>()
+            .unwrap_or(3)
+            .clamp(1, 6),
         default_preset: {
             let v = get("default_preset");
             if v.is_empty() {
@@ -47,6 +54,16 @@ fn read_settings(conn: &rusqlite::Connection) -> Settings {
                 v
             }
         },
+        path_template: {
+            let v = get("path_template");
+            match v.as_str() {
+                "artist-title" | "flat-title" | "artist-album-title" => v,
+                _ => "artist-album-title".into(),
+            }
+        },
+        embed_thumbnail: get("embed_thumbnail") != "false",
+        embed_metadata: get("embed_metadata") != "false",
+        normalize_audio: get("normalize_audio") == "true",
         watch_clipboard: get("watch_clipboard") == "true",
         telemetry_opt_in: get("telemetry_opt_in") == "true",
     }
@@ -72,36 +89,65 @@ pub async fn set_setting(
     key: String,
     value: String,
 ) -> Result<(), String> {
-    const ALLOWED: [&str; 7] = [
+    const ALLOWED: [&str; 11] = [
         "download_dir",
         "max_concurrent",
         "default_preset",
         "cookies_browser",
         "filename_template",
+        "path_template",
+        "embed_thumbnail",
+        "embed_metadata",
+        "normalize_audio",
         "watch_clipboard",
         "telemetry_opt_in",
     ];
     if !ALLOWED.contains(&key.as_str()) {
         return Err(format!("Configuração desconhecida: {}", key));
     }
+    let mut new_limit: Option<usize> = None;
     let value = if key == "download_dir" && value.trim().is_empty() {
         library::default_download_dir()
             .to_string_lossy()
             .to_string()
     } else if key == "max_concurrent" {
-        value
+        let n = value
             .trim()
             .parse::<i64>()
-            .map(|n| n.clamp(1, 6).to_string())
-            .unwrap_or_else(|_| "3".to_string())
+            .map(|n| n.clamp(1, 6))
+            .unwrap_or(3);
+        new_limit = Some(n as usize);
+        n.to_string()
+    } else if key == "path_template" {
+        match value.as_str() {
+            "artist-album-title" | "artist-title" | "flat-title" => value,
+            _ => return Err("Template de pastas inválido.".to_string()),
+        }
+    } else if matches!(
+        key.as_str(),
+        "embed_thumbnail"
+            | "embed_metadata"
+            | "normalize_audio"
+            | "watch_clipboard"
+            | "telemetry_opt_in"
+    ) {
+        if value == "true" {
+            "true".to_string()
+        } else {
+            "false".to_string()
+        }
     } else {
         value
     };
     let conn = state.db.lock().await;
     db::set_setting(&conn, &key, &value).map_err(|e| e.to_string())?;
-    // update in-memory download_dir
+    drop(conn);
+    // update in-memory state
     if key == "download_dir" {
         *state.download_dir.lock().await = value;
+    }
+    if let Some(limit) = new_limit {
+        state.queue.set_limit(limit);
     }
     Ok(())
 }
@@ -127,6 +173,7 @@ pub async fn enqueue(
     playlist_items: Option<String>,
     section: Option<String>,
     sponsorblock: Option<bool>,
+    sponsorblock_categories: Option<Vec<String>>,
 ) -> Result<String, String> {
     validate_http_url(&url)?;
     let id = uuid::Uuid::new_v4().to_string();
@@ -143,13 +190,30 @@ pub async fn enqueue(
             None
         }
     });
+    let sp_categories =
+        normalize_sponsorblock(sponsorblock.unwrap_or(false), sponsorblock_categories);
+    let sp_json = serde_json::to_string(&sp_categories).unwrap_or_else(|_| "[]".into());
+    let (cookies, prefs) = {
+        let conn = state.db.lock().await;
+        let s = read_settings(&conn);
+        (
+            s.cookies_browser.clone(),
+            BuildPrefs {
+                path_template: s.path_template.clone(),
+                embed_thumbnail: s.embed_thumbnail,
+                embed_metadata: s.embed_metadata,
+                normalize_audio: s.normalize_audio,
+                sponsorblock_categories: sp_categories.clone(),
+            },
+        )
+    };
 
     // insert db
     {
         let conn = state.db.lock().await;
         conn.execute(
-            "INSERT INTO downloads (id,url,title,artist,album,thumbnail,preset,status,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,'queued',?8)",
-            params![id, url, title, artist, album, thumbnail, preset, chrono_now()],
+            "INSERT INTO downloads (id,url,title,artist,album,thumbnail,preset,status,created_at,playlist_items,section,sponsorblock) VALUES (?1,?2,?3,?4,?5,?6,?7,'queued',?8,?9,?10,?11)",
+            params![id, url, title, artist, album, thumbnail, preset, chrono_now(), playlist_items, section, sp_json],
         ).map_err(|e| e.to_string())?;
     }
 
@@ -162,11 +226,6 @@ pub async fn enqueue(
     let sem = state.queue.semaphore.clone();
     let pids = state.pids.clone();
     let ytdlp = state.ytdlp.clone();
-    let cookies = {
-        let conn = state.db.lock().await;
-        db::get_setting(&conn, "cookies_browser").unwrap_or_default()
-    };
-
     let ffmpeg = state.ffmpeg.clone();
     let qjs = state.qjs.clone();
     let started_at = chrono_now();
@@ -190,7 +249,7 @@ pub async fn enqueue(
             false,
             playlist_items.clone(),
             section.clone(),
-            sponsorblock.unwrap_or(false),
+            &prefs,
             &ffmpeg,
             &qjs,
         );
@@ -252,6 +311,71 @@ pub async fn enqueue(
     Ok(id)
 }
 
+#[derive(Clone, Debug)]
+pub struct BuildPrefs {
+    pub path_template: String,
+    pub embed_thumbnail: bool,
+    pub embed_metadata: bool,
+    pub normalize_audio: bool,
+    pub sponsorblock_categories: Vec<String>,
+}
+
+impl Default for BuildPrefs {
+    fn default() -> Self {
+        Self {
+            path_template: "artist-album-title".into(),
+            embed_thumbnail: true,
+            embed_metadata: true,
+            normalize_audio: false,
+            sponsorblock_categories: Vec::new(),
+        }
+    }
+}
+
+/// Keep only known SponsorBlock categories, in stable order and without duplicates.
+pub fn normalize_sponsorblock(enabled: bool, categories: Option<Vec<String>>) -> Vec<String> {
+    if !enabled {
+        return Vec::new();
+    }
+    let allowed = [
+        "sponsor",
+        "intro",
+        "outro",
+        "selfpromo",
+        "interaction",
+        "music_offtopic",
+    ];
+    let source: Vec<String> = categories
+        .unwrap_or_else(|| {
+            vec![
+                "sponsor".to_string(),
+                "intro".to_string(),
+                "outro".to_string(),
+            ]
+        })
+        .into_iter()
+        .map(|c| c.trim().to_ascii_lowercase())
+        .collect();
+    allowed
+        .iter()
+        .filter(|c| source.iter().any(|s| s == *c))
+        .map(|c| c.to_string())
+        .collect()
+}
+
+fn output_template(download_dir: &str, path_template: &str) -> String {
+    let base = if download_dir.trim().is_empty() {
+        "."
+    } else {
+        download_dir.trim_end_matches('/')
+    };
+    match path_template {
+        "artist-title" => format!("{}/%(artist,uploader|Desconhecido)s - %(title)s.%(ext)s", base),
+        "flat-title" => format!("{}/%(title)s.%(ext)s", base),
+        _ => format!("{}/%(artist,uploader|Desconhecido)s/%(album,playlist_title|Singles)s/%(track_number,playlist_index&%02d - |)s%(title)s.%(ext)s", base),
+    }
+}
+
 pub fn build_args(
     preset: &str,
     url: &str,
@@ -260,7 +384,7 @@ pub fn build_args(
     resume: bool,
     playlist_items: Option<String>,
     section: Option<String>,
-    _sponsorblock: bool,
+    prefs: &BuildPrefs,
     ffmpeg: &str,
     qjs: &str,
 ) -> Vec<String> {
@@ -328,17 +452,28 @@ pub fn build_args(
         }
     }
 
-    // audio metadata embedding for audio presets
+    // audio metadata embedding for audio presets / post-processing options
     let is_audio = matches!(preset, "mp3" | "flac" | "opus" | "m4a" | "");
-    if is_audio {
-        args.extend(["--embed-thumbnail".into(), "--embed-metadata".into()]);
+    if prefs.embed_thumbnail {
+        args.push("--embed-thumbnail".into());
+    }
+    if prefs.embed_metadata {
+        args.push("--embed-metadata".into());
+        if is_audio {
+            args.extend([
+                "--parse-metadata".into(),
+                "%(artist,uploader|Desconhecido)s:%(meta_artist)s".into(),
+            ]);
+            args.extend([
+                "--parse-metadata".into(),
+                "%(album,playlist_title|Singles)s:%(meta_album)s".into(),
+            ]);
+        }
+    }
+    if is_audio && prefs.normalize_audio {
         args.extend([
-            "--parse-metadata".into(),
-            "%(artist,uploader|Desconhecido)s:%(meta_artist)s".into(),
-        ]);
-        args.extend([
-            "--parse-metadata".into(),
-            "%(album,playlist_title|Singles)s:%(meta_album)s".into(),
+            "--postprocessor-args".into(),
+            "ffmpeg:-af loudnorm=I=-14:TP=-1.5:LRA=11".into(),
         ]);
     }
 
@@ -354,9 +489,12 @@ pub fn build_args(
             args.extend(["--download-sections".into(), format!("*{}", sec)]);
         }
     }
-    // sponsorblock: remove segments on every video preset
-    if preset.starts_with("video") {
-        args.extend(["--sponsorblock-remove".into(), "all".into()]);
+    // sponsorblock: remove only the selected categories on video presets
+    if preset.starts_with("video") && !prefs.sponsorblock_categories.is_empty() {
+        let categories = normalize_sponsorblock(true, Some(prefs.sponsorblock_categories.clone()));
+        if !categories.is_empty() {
+            args.extend(["--sponsorblock-remove".into(), categories.join(",")]);
+        }
     }
 
     // cookies ("none" means disabled in the UI)
@@ -364,9 +502,11 @@ pub fn build_args(
         args.extend(["--cookies-from-browser".into(), cookies.into()]);
     }
 
-    // output template: uploader fallback, Singles fallback, track number only when known
-    let template = format!("{}/%(artist,uploader|Desconhecido)s/%(album,playlist_title|Singles)s/%(track_number,playlist_index&%02d - |)s%(title)s.%(ext)s", download_dir);
-    args.extend(["-o".into(), template]);
+    // output template respects the path template chosen in Settings
+    args.extend([
+        "-o".into(),
+        output_template(download_dir, &prefs.path_template),
+    ]);
 
     if resume {
         args.push("--continue".into());
@@ -553,13 +693,29 @@ pub async fn resume_download(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<(), String> {
-    // fetch row
-    let (url, preset, title): (String, String, Option<String>) = {
+    // fetch row (including stored filters so resume keeps the same download)
+    let (url, preset, title, playlist_items, section, sponsorblock_json): (
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ) = {
         let conn = state.db.lock().await;
         conn.query_row(
-            "SELECT url, preset, title FROM downloads WHERE id = ?1",
+            "SELECT url, preset, title, playlist_items, section, sponsorblock FROM downloads WHERE id = ?1",
             params![id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            },
         )
         .map_err(|e| e.to_string())?
     };
@@ -575,10 +731,25 @@ pub async fn resume_download(
     let ytdlp = state.ytdlp.clone();
     let ffmpeg = state.ffmpeg.clone();
     let qjs = state.qjs.clone();
-    let cookies = {
+    let (cookies, mut prefs) = {
         let conn = state.db.lock().await;
-        db::get_setting(&conn, "cookies_browser").unwrap_or_default()
+        let s = read_settings(&conn);
+        (
+            s.cookies_browser.clone(),
+            BuildPrefs {
+                path_template: s.path_template.clone(),
+                embed_thumbnail: s.embed_thumbnail,
+                embed_metadata: s.embed_metadata,
+                normalize_audio: s.normalize_audio,
+                sponsorblock_categories: Vec::new(),
+            },
+        )
     };
+    let stored_sp: Vec<String> = sponsorblock_json
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<Vec<String>>(raw).ok())
+        .unwrap_or_default();
+    prefs.sponsorblock_categories = normalize_sponsorblock(true, Some(stored_sp));
     let started_at = chrono_now();
 
     {
@@ -604,9 +775,9 @@ pub async fn resume_download(
             &download_dir,
             &cookies,
             true,
-            None,
-            None,
-            false,
+            playlist_items,
+            section,
+            &prefs,
             &ffmpeg,
             &qjs,
         );
@@ -675,7 +846,7 @@ mod tests {
             false,
             None,
             None,
-            false,
+            &BuildPrefs::default(),
             "/bin/ffmpeg",
             "/bin/qjs",
         );
@@ -694,7 +865,18 @@ mod tests {
     }
 
     #[test]
-    fn build_args_video_no_audio_meta() {
+    fn build_args_video_respects_postprocessing_and_sponsorblock_categories() {
+        let prefs = BuildPrefs {
+            embed_thumbnail: false,
+            embed_metadata: false,
+            sponsorblock_categories: vec![
+                "intro".into(),
+                "sponsor".into(),
+                "invalida".into(),
+                "intro".into(),
+            ],
+            ..BuildPrefs::default()
+        };
         let args = build_args(
             "video1080",
             "https://example.com/v",
@@ -703,7 +885,7 @@ mod tests {
             false,
             Some("1-3".into()),
             Some("00:10-00:20".into()),
-            true,
+            &prefs,
             "/bin/ffmpeg",
             "",
         );
@@ -713,8 +895,74 @@ mod tests {
             .any(|w| w == ["--download-sections", "*00:10-00:20"]));
         assert!(args
             .windows(2)
-            .any(|w| w == ["--sponsorblock-remove", "all"]));
+            .any(|w| w == ["--sponsorblock-remove", "sponsor,intro"]));
         assert!(!args.iter().any(|a| a == "--embed-metadata"));
+        assert!(!args.iter().any(|a| a == "--embed-thumbnail"));
+        assert!(!args.iter().any(|a| a == "all"));
+    }
+
+    #[test]
+    fn build_args_applies_path_template_and_normalize() {
+        let prefs = BuildPrefs {
+            path_template: "artist-title".into(),
+            normalize_audio: true,
+            ..BuildPrefs::default()
+        };
+        let args = build_args(
+            "mp3",
+            "https://example.com/v",
+            "/tmp/out",
+            "",
+            false,
+            None,
+            None,
+            &prefs,
+            "",
+            "",
+        );
+        let template = args
+            .windows(2)
+            .find(|w| w[0] == "-o")
+            .map(|w| w[1].clone())
+            .unwrap();
+        assert_eq!(
+            template,
+            "/tmp/out/%(artist,uploader|Desconhecido)s - %(title)s.%(ext)s"
+        );
+        assert!(args.windows(2).any(|w| {
+            w[0] == "--postprocessor-args" && w[1] == "ffmpeg:-af loudnorm=I=-14:TP=-1.5:LRA=11"
+        }));
+        let flat = build_args(
+            "mp3",
+            "https://example.com/v",
+            "/tmp/out/",
+            "",
+            false,
+            None,
+            None,
+            &BuildPrefs {
+                path_template: "flat-title".into(),
+                ..BuildPrefs::default()
+            },
+            "",
+            "",
+        );
+        assert!(flat
+            .windows(2)
+            .any(|w| w[0] == "-o" && w[1] == "/tmp/out/%(title)s.%(ext)s"));
+    }
+
+    #[test]
+    fn sponsorblock_normalization_respects_enabled_and_allowlist() {
+        assert!(normalize_sponsorblock(false, Some(vec!["sponsor".into()])).is_empty());
+        assert_eq!(
+            normalize_sponsorblock(true, None),
+            vec!["sponsor", "intro", "outro"]
+        );
+        assert_eq!(
+            normalize_sponsorblock(true, Some(vec!["outro".into(), "x".into(), "outro".into()])),
+            vec!["outro"]
+        );
     }
 
     #[test]
@@ -727,7 +975,7 @@ mod tests {
             false,
             None,
             None,
-            false,
+            &BuildPrefs::default(),
             "",
             "",
         );

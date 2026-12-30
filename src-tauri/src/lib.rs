@@ -32,9 +32,7 @@ impl Clone for AppState {
         Self {
             app: self.app.clone(),
             db: self.db.clone(),
-            queue: queue::Queue {
-                semaphore: self.queue.semaphore.clone(),
-            },
+            queue: self.queue.clone(),
             pids: self.pids.clone(),
             ytdlp: self.ytdlp.clone(),
             ffmpeg: self.ffmpeg.clone(),
@@ -45,6 +43,25 @@ impl Clone for AppState {
     }
 }
 
+fn is_trusted_binary(path: &std::path::Path) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = meta.permissions().mode();
+        // Reject group/other writable binaries and require execute permission.
+        if mode & 0o022 != 0 || mode & 0o111 == 0 {
+            return false;
+        }
+    }
+    true
+}
+
 pub fn resolve_bin(name: &str) -> String {
     let target = format!("{}-x86_64-unknown-linux-gnu", name);
     // Bundled sidecars live next to the executable (plain or suffixed name).
@@ -52,19 +69,25 @@ pub fn resolve_bin(name: &str) -> String {
         if let Some(dir) = exe.parent() {
             for cand in [name, target.as_str()] {
                 let p = dir.join(cand);
-                if p.exists() {
+                if is_trusted_binary(&p) {
                     return p.to_string_lossy().to_string();
                 }
             }
         }
     }
-    // Fall back to PATH for an installed CLI (plain name only).
+    // Fall back to trusted executables from PATH (installed CLI case).
     if let Some(path) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&path) {
             let p = dir.join(name);
-            if p.exists() {
+            if is_trusted_binary(&p) {
                 return p.to_string_lossy().to_string();
             }
+        }
+    }
+    // Never return a bare name that could resolve through an untrusted PATH entry.
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            return dir.join(name).to_string_lossy().to_string();
         }
     }
     name.to_string()

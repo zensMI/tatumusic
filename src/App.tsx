@@ -241,6 +241,10 @@ export default function App() {
           maxConcurrency: s.max_concurrent || prev.maxConcurrency,
           defaultFormat: presetToFormatId(s.default_preset) || prev.defaultFormat,
           browserCookies: (s.cookies_browser as AppSettings['browserCookies']) || prev.browserCookies,
+          pathTemplate: (s.path_template as AppSettings['pathTemplate']) || prev.pathTemplate,
+          embedThumbnail: s.embed_thumbnail,
+          embedMetadata: s.embed_metadata,
+          normalizeAudio: s.normalize_audio,
           watchClipboard: s.watch_clipboard,
           telemetryOptIn: s.telemetry_opt_in,
         }));
@@ -662,7 +666,8 @@ export default function App() {
           media.coverUrl,
           String(track.index),
           section,
-          sponsorBlock.enabled
+          sponsorBlock.enabled,
+          sponsorBlock.categories
         );
       });
       addToast(
@@ -679,7 +684,8 @@ export default function App() {
         media.coverUrl,
         undefined,
         section,
-        sponsorBlock.enabled
+        sponsorBlock.enabled,
+        sponsorBlock.categories
       );
       addToast(
         `Adicionado à fila: ${media.metadata.title}`,
@@ -1166,6 +1172,10 @@ export default function App() {
                 if (patch.maxConcurrency !== undefined) void api.setSetting('max_concurrent', String(patch.maxConcurrency));
                 if (patch.defaultFormat !== undefined) void api.setSetting('default_preset', formatIdToPreset(patch.defaultFormat));
                 if (patch.browserCookies !== undefined) void api.setSetting('cookies_browser', patch.browserCookies);
+                if (patch.pathTemplate !== undefined) void api.setSetting('path_template', patch.pathTemplate);
+                if (patch.embedThumbnail !== undefined) void api.setSetting('embed_thumbnail', String(patch.embedThumbnail));
+                if (patch.embedMetadata !== undefined) void api.setSetting('embed_metadata', String(patch.embedMetadata));
+                if (patch.normalizeAudio !== undefined) void api.setSetting('normalize_audio', String(patch.normalizeAudio));
                 if (patch.watchClipboard !== undefined) void api.setSetting('watch_clipboard', String(patch.watchClipboard));
                 if (patch.telemetryOptIn !== undefined) void api.setSetting('telemetry_opt_in', String(patch.telemetryOptIn));
               }}

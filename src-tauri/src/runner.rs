@@ -17,6 +17,21 @@ pub struct Progress {
 
 pub type PidMap = Arc<Mutex<HashMap<String, u32>>>;
 
+/// Private work directory for temporary plan/path files (0700 on Unix).
+pub fn work_path(name: &str) -> std::path::PathBuf {
+    let dir = dirs::data_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("tatumusic")
+        .join("tmp");
+    let _ = std::fs::create_dir_all(&dir);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
+    dir.join(name)
+}
+
 pub async fn run(
     app: AppHandle,
     id: String,
@@ -25,8 +40,8 @@ pub async fn run(
     pids: PidMap,
 ) -> anyhow::Result<Option<String>> {
     // capture final file path and the planned output path (used to clean partial files on cancel)
-    let print_file = std::env::temp_dir().join(format!("tatumusic_{}.path", id));
-    let plan_file = std::env::temp_dir().join(format!("tatumusic_{}.plan", id));
+    let print_file = work_path(&format!("tatumusic_{}.path", id));
+    let plan_file = work_path(&format!("tatumusic_{}.plan", id));
     let _ = std::fs::remove_file(&print_file);
     let _ = std::fs::remove_file(&plan_file);
     args.push("--print-to-file".into());
@@ -139,7 +154,7 @@ pub async fn run(
 }
 
 pub fn clear_plan(id: &str) {
-    let plan_file = std::env::temp_dir().join(format!("tatumusic_{}.plan", id));
+    let plan_file = work_path(&format!("tatumusic_{}.plan", id));
     let _ = std::fs::remove_file(plan_file);
 }
 
@@ -147,7 +162,7 @@ pub fn clear_plan(id: &str) {
 /// Uses the planned output path from yt-dlp to find `.part`, fragment and final files.
 pub fn cleanup_partial(id: &str, started_at: i64) {
     use std::time::UNIX_EPOCH;
-    let plan_file = std::env::temp_dir().join(format!("tatumusic_{}.plan", id));
+    let plan_file = work_path(&format!("tatumusic_{}.plan", id));
     let content = std::fs::read_to_string(&plan_file).unwrap_or_default();
     let _ = std::fs::remove_file(&plan_file);
     let cutoff = started_at - 5;

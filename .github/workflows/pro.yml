@@ -1,6 +1,6 @@
 name: Pro CI
 
-# Pro builds require the private `pacote Pro privado` repository and signing secrets.
+# Pro builds require the private Pro package and signing secrets.
 # This workflow is intentionally manual (workflow_dispatch) and runs only in the
 # private repository after it vendors or depends on the public core.
 on:

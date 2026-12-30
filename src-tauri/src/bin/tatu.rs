@@ -52,14 +52,14 @@ async fn main() {
         false,
         None,
         None,
-        false,
+        &commands::BuildPrefs::default(),
         &ffmpeg,
         &qjs,
     );
 
     // Capture final file path and metadata for the library database.
-    let path_file = std::env::temp_dir().join(format!("tatumusic_cli_{}.path", id));
-    let meta_file = std::env::temp_dir().join(format!("tatumusic_cli_{}.meta", id));
+    let path_file = tatumusic_lib::runner::work_path(&format!("tatumusic_cli_{}.path", id));
+    let meta_file = tatumusic_lib::runner::work_path(&format!("tatumusic_cli_{}.meta", id));
     let _ = std::fs::remove_file(&path_file);
     let _ = std::fs::remove_file(&meta_file);
     args.extend([
